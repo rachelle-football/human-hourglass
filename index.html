@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Human Hourglass</title>
+<meta name="description" content="How much of you is still you? An AI that wants you to need it less.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#07070a; --panel:#111116; --panel2:#17171e; --line:#2a2a33;
+  --gold:#e8b84a; --gold2:#f5d27a; --goldDim:#8a6d2c;
+  --ai:#8fb0cf; --text:#ece8df; --muted:#9a968c; --red:#ff5d5d; --green:#7fd48a;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif}
+body{display:flex;flex-direction:column;overflow:hidden}
+button{font-family:inherit}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line)}
+.brand h1{margin:0;font-family:"Cormorant Garamond",serif;font-weight:700;letter-spacing:.12em;font-size:clamp(18px,2.4vw,28px);color:var(--gold2)}
+.brand p{margin:2px 0 0;font-size:12px;color:var(--muted);letter-spacing:.08em}
+.hdr-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.pill{font-size:11px;font-weight:700;letter-spacing:.1em;padding:6px 10px;border-radius:999px;border:1px solid var(--goldDim);color:var(--gold2);white-space:nowrap}
+.pill.machine{border-color:#4b6a88;color:var(--ai)}
+.pill.offline{border-color:#555;color:var(--muted)}
+.icon-btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:7px 10px;font-size:13px;cursor:pointer}
+.icon-btn:hover{border-color:var(--goldDim)}
+
+main{flex:1;display:grid;grid-template-columns:minmax(300px,42%) 1fr;min-height:0}
+.glass-panel{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px 16px;border-right:1px solid var(--line);min-height:0;position:relative;
+  background:radial-gradient(ellipse at 50% 45%,rgba(232,184,74,.08),transparent 60%)}
+.zone-label{font-size:11px;letter-spacing:.25em;font-weight:700;margin:4px 0}
+.zone-label.top{color:var(--gold2)} .zone-label.bot{color:var(--ai)}
+.glass-box{flex:1;width:100%;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
+.glass-wrap{transition:filter .6s}
+.glass-wrap.flip{animation:flip 1.4s cubic-bezier(.65,0,.35,1)}
+@keyframes flip{0%{transform:rotate(0)}100%{transform:rotate(360deg)}}
+.glass-wrap.danger{filter:drop-shadow(0 0 18px rgba(255,93,93,.45))}
+.glass-wrap.good{filter:drop-shadow(0 0 18px rgba(232,184,74,.35))}
+canvas{display:block}
+.hii{position:absolute;right:6px;top:50%;transform:translateY(-50%);text-align:right;pointer-events:none}
+.hii .num{font-family:"Cormorant Garamond",serif;font-weight:700;font-size:clamp(34px,5vw,64px);color:var(--gold2);line-height:1}
+.hii .cap{font-size:10px;letter-spacing:.2em;color:var(--muted);margin-top:4px}
+.hii .delta{font-size:13px;font-weight:700;margin-top:6px;min-height:16px}
+.why{width:100%;max-width:440px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px;font-size:13px}
+.why h3{margin:0 0 6px;font-size:11px;letter-spacing:.18em;color:var(--muted);font-weight:700}
+.why .row{display:flex;justify-content:space-between;padding:2px 0}
+.why .ok{color:var(--green);font-weight:700} .why .no{color:#666;font-weight:700}
+.why .reason{margin-top:6px;color:var(--text);font-style:italic;min-height:18px}
+
+.chat-panel{display:flex;flex-direction:column;min-height:0}
+.messages{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:82%;padding:10px 14px;border-radius:16px;line-height:1.45;font-size:15px;white-space:normal;word-wrap:break-word}
+.msg.user{align-self:flex-end;background:#2a2416;border:1px solid #4a3c1c;border-bottom-right-radius:4px}
+.msg.ai{align-self:flex-start;background:var(--panel2);border:1px solid var(--line);border-bottom-left-radius:4px}
+.msg.ai.partner{border-color:#5a4920}
+.msg .tag{display:block;font-size:10px;letter-spacing:.15em;font-weight:700;color:var(--muted);margin-bottom:4px}
+.msg.system{align-self:center;background:transparent;border:1px dashed var(--line);color:var(--muted);font-size:12px;text-align:center}
+.score-chip{align-self:flex-end;font-size:11px;color:var(--muted);margin-top:-6px}
+.score-chip b{color:var(--gold2)}
+.typing{align-self:flex-start;color:var(--muted);font-size:13px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;padding:0 18px 8px}
+.chip{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:6px 12px;font-size:12.5px;cursor:pointer}
+.chip:hover{border-color:var(--goldDim);color:var(--text)}
+form.composer{display:flex;gap:8px;padding:12px 18px 16px;border-top:1px solid var(--line)}
+form.composer textarea{flex:1;resize:none;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:12px;font-size:16px;font-family:inherit;min-height:48px;max-height:140px}
+form.composer textarea:focus{outline:none;border-color:var(--goldDim)}
+form.composer button{background:var(--gold);color:#1a1405;border:0;border-radius:12px;padding:0 18px;font-weight:700;font-size:15px;cursor:pointer}
+form.composer button:disabled{opacity:.5;cursor:default}
+
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;flex-direction:column;z-index:50;padding:24px;text-align:center}
+.overlay.show{display:flex}
+.overlay .line{font-family:"Cormorant Garamond",serif;font-size:clamp(26px,4vw,48px);color:var(--text);max-width:900px;line-height:1.25;min-height:2.6em}
+.overlay .line em{color:var(--gold2);font-style:normal}
+.turn-btn{margin-top:34px;background:transparent;color:var(--gold2);border:2px solid var(--gold);border-radius:999px;padding:18px 40px;font-size:clamp(16px,2vw,22px);font-weight:700;letter-spacing:.25em;cursor:pointer;opacity:0;transition:opacity .8s;animation:pulse 2s infinite}
+.turn-btn.ready{opacity:1}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(232,184,74,.5)}50%{box-shadow:0 0 0 14px rgba(232,184,74,0)}}
+.overlay .hint{margin-top:14px;color:var(--muted);font-size:13px;opacity:0;transition:opacity .8s}
+.overlay .hint.ready{opacity:1}
+
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(140%);opacity:0;visibility:hidden;background:var(--panel2);border:1px solid var(--goldDim);color:var(--text);padding:14px 20px;border-radius:14px;max-width:min(92vw,640px);text-align:center;transition:transform .5s;z-index:40;font-size:15px}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1;visibility:visible}
+.toast{transition:transform .5s,opacity .5s,visibility .5s}
+.toast b{color:var(--gold2)}
+
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:60;padding:16px}
+.modal.show{display:flex}
+.modal .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;width:min(520px,100%);max-height:90vh;overflow:auto}
+.modal h2{margin:0 0 12px;font-size:16px;letter-spacing:.1em;color:var(--gold2)}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.field input,.field select{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px;font-size:15px}
+.field small{color:var(--muted);font-size:11px}
+.row-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 14px;font-size:14px;cursor:pointer}
+.btn.primary{background:var(--gold);color:#1a1405;border-color:var(--gold);font-weight:700}
+.stats{font-size:13px;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px;line-height:1.6}
+.stats b{color:var(--text)}
+
+body.glass-only main{grid-template-columns:1fr}
+body.glass-only .chat-panel,body.glass-only .why{display:none}
+body.glass-only .glass-panel{border-right:0}
+
+@media (max-width:860px){
+  main{grid-template-columns:1fr;grid-template-rows:minmax(260px,46%) 1fr}
+  .glass-panel{border-right:0;border-bottom:1px solid var(--line);padding:6px 10px}
+  .why{display:none}
+  .brand p{display:none}
+  #offlinePill{display:none!important}
+  header{padding:10px 12px}
+  .msg{max-width:92%}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>THE HUMAN HOURGLASS</h1>
+    <p>HOW MUCH OF YOU IS STILL YOU?</p>
+  </div>
+  <div class="hdr-right">
+    <span id="modePill" class="pill machine">ANSWER MACHINE</span>
+    <span id="offlinePill" class="pill offline" style="display:none">OFFLINE BACKUP</span>
+    <button class="icon-btn" id="sensorBtn" title="Let the tablet's tilt sensor flip the hourglass">📱 Flip sensor</button>
+    <button class="icon-btn" id="glassBtn" title="Show only the hourglass (G)">⏳</button>
+    <button class="icon-btn" id="settingsBtn" title="Settings">⚙︎</button>
+  </div>
+</header>
+
+<main>
+  <section class="glass-panel">
+    <div class="zone-label top">HUMAN THINKING</div>
+    <div class="glass-box" id="glassBox">
+      <div class="glass-wrap" id="glassWrap"><canvas id="glass"></canvas></div>
+      <div class="hii">
+        <div class="num" id="hiiNum">100%</div>
+        <div class="cap">HUMAN INVOLVEMENT</div>
+        <div class="delta" id="hiiDelta"></div>
+      </div>
+    </div>
+    <div class="zone-label bot">AI DEPENDENCY</div>
+    <div class="why" id="why">
+      <h3>WHY THIS SCORE?</h3>
+      <div class="row"><span>Shared my own idea</span><span id="w0" class="no">–</span></div>
+      <div class="row"><span>Tried it myself first</span><span id="w1" class="no">–</span></div>
+      <div class="row"><span>Checked or questioned the AI</span><span id="w2" class="no">–</span></div>
+      <div class="row"><span>Made the final decision &amp; explained it</span><span id="w3" class="no">–</span></div>
+      <div class="reason" id="wReason">Ask something to start.</div>
+    </div>
+  </section>
+
+  <section class="chat-panel">
+    <div class="messages" id="messages"></div>
+    <div class="chips" id="chips"></div>
+    <form class="composer" id="composer">
+      <textarea id="input" rows="1" placeholder="Ask the AI anything…"></textarea>
+      <button id="sendBtn" type="submit">Send</button>
+    </form>
+  </section>
+</main>
+
+<div class="overlay" id="overlay">
+  <div class="line" id="ovLine"></div>
+  <button class="turn-btn" id="turnBtn">TURN THE HOURGLASS</button>
+  <div class="hint" id="ovHint">or flip the tablet upside down and back</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="modal" id="settings">
+  <div class="card">
+    <h2>SETTINGS</h2>
+    <div class="field">
+      <label>Claude API key</label>
+      <input id="sKey" type="password" placeholder="sk-ant-…" autocomplete="off">
+      <small>Saved only in this browser. Leave empty to use the offline backup.</small>
+    </div>
+    <div class="field">
+      <label>Reply model</label>
+      <input id="sModel" type="text">
+    </div>
+    <div class="field">
+      <label>Judge model (scores each message)</label>
+      <input id="sJudge" type="text">
+    </div>
+    <div class="field">
+      <label>Mode</label>
+      <select id="sMode">
+        <option value="story">Story (Answer Machine → turn → Thinking Partner)</option>
+        <option value="machine">Experiment: Answer Machine only</option>
+        <option value="partner">Experiment: Thinking Partner only</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Memory weight α (how much the newest message counts)</label>
+      <input id="sAlpha" type="number" min="0.05" max="1" step="0.05">
+      <small>HII<sub>new</sub> = (1 − α) × HII<sub>old</sub> + α × (points ÷ 4 × 100)</small>
+    </div>
+    <div class="field">
+      <label>Turn the hourglass when HII drops below (%)</label>
+      <input id="sThresh" type="number" min="5" max="90" step="5">
+    </div>
+    <div class="field">
+      <label>Participant ID (for the experiment log)</label>
+      <input id="sPid" type="text" placeholder="e.g. P07">
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="row-btns">
+      <button class="btn primary" id="saveBtn">Save</button>
+      <button class="btn" id="exportBtn">Export log (CSV)</button>
+      <button class="btn" id="resetBtn">New session</button>
+      <button class="btn" id="closeBtn">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= SETTINGS ================= */
+const DEFAULTS = { key:'', model:'claude-sonnet-5-5', judge:'claude-haiku-5-5', mode:'story', alpha:0.3, thresh:20, pid:'' };
+function loadSettings(){
+  try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('hh_settings')||'{}')); }
+  catch(e){ return Object.assign({}, DEFAULTS); }
+}
+function saveSettings(){ try { localStorage.setItem('hh_settings', JSON.stringify(S)); } catch(e){} }
+let S = loadSettings();
+
+/* ================= STATE ================= */
+let mode = S.mode === 'partner' ? 'partner' : 'machine';
+let hii = 100, tasks = 0, totalPts = 0;
+let intervened = false, celebrated = false, busy = false;
+let history = { machine:[], partner:[] };
+let log = [];
+let offlineTurn = 0;
+
+/* ================= HOURGLASS SIMULATION ================= */
+const W = 110, H = 210, CX = W/2;
+const yTop = 7, nY0 = 101, nY1 = 107, yBot = 202, maxHW = 48, neckHW = 2.6;
+function hw(y){
+  if (y < yTop || y > yBot) return -1;
+  if (y >= nY0 && y < nY1) return neckHW;
+  const t = y < nY0 ? (nY0 - 1 - y) / (nY0 - 1 - yTop) : (y - nY1) / (yBot - nY1);
+  const s = t < 0.6 ? Math.pow(Math.sin((t/0.6) * Math.PI/2), 0.85)
+          : t < 0.85 ? 1 : Math.sqrt(1 - Math.pow((t-0.85)/0.15, 2) * 0.35);
+  return neckHW + (maxHW - neckHW) * s;
+}
+const mask = new Uint8Array(W*H), grid = new Uint8Array(W*H), stamp = new Uint32Array(W*H);
+let capTop = 0;
+for (let y=0; y<H; y++){ const h = hw(y); for (let x=0; x<W; x++){ if (h>=0 && Math.abs(x+0.5-CX) <= h){ mask[y*W+x]=1; if (y<nY0) capTop++; } } }
+const N = Math.floor(capTop * 0.56);
+let topCount = 0, permits = 0, fid = 0;
+const flying = [];
+function fillTop(){
+  grid.fill(0); flying.length = 0; topCount = 0;
+  for (let y=nY0-1; y>=yTop && topCount<N; y--){
+    for (let x=0; x<W && topCount<N; x++){ const i=y*W+x; if (mask[i]){ grid[i]=1+((Math.random()*4)|0); topCount++; } }
+  }
+}
+fillTop();
+const free = (x,y) => x>=0 && x<W && y>=0 && y<H && mask[y*W+x] && !grid[y*W+x];
+function substep(){
+  fid++;
+  for (let y=H-2; y>=0; y--){
+    const ltr = (y + fid) & 1;
+    for (let k=0; k<W; k++){
+      const x = ltr ? k : W-1-k, i = y*W+x;
+      if (!grid[i] || stamp[i]===fid) continue;
+      const gate = (y === nY0-1);
+      if (gate && permits<=0) continue;
+      const ny = y+1;
+      let tx = -1;
+      if (free(x,ny)) tx = x;
+      else { const d = Math.random()<0.5 ? -1 : 1; if (free(x+d,ny)) tx = x+d; else if (free(x-d,ny)) tx = x-d; }
+      if (tx<0) continue;
+      const j = ny*W+tx; grid[j]=grid[i]; grid[i]=0; stamp[j]=fid;
+      if (gate){ permits--; topCount--; }
+    }
+  }
+}
+function target(){ return Math.round(N * Math.max(0, Math.min(100, hii)) / 100); }
+function pickBottomSurface(){
+  for (let tries=0; tries<40; tries++){
+    const x = Math.max(0, Math.min(W-1, Math.round(CX + (Math.random()-0.5)*70)));
+    for (let y=nY1; y<=yBot; y++){ if (grid[y*W+x]) { return [x,y]; } }
+  }
+  for (let y=nY1; y<=yBot; y++) for (let x=0; x<W; x++) if (grid[y*W+x]) return [x,y];
+  return null;
+}
+function findLanding(){
+  for (let tries=0; tries<40; tries++){
+    const x = Math.round(CX - 0.5 + (Math.random()+Math.random()+Math.random()-1.5) * 14);
+    for (let y=nY0-1; y>=yTop; y--){ const i=y*W+x; if (mask[i] && !grid[i]) return [x,y]; }
+  }
+  for (let y=nY0-1; y>=yTop; y--) for (let x=0; x<W; x++){ const i=y*W+x; if (mask[i]&&!grid[i]) return [x,y]; }
+  return null;
+}
+function spawnUp(){
+  const p = pickBottomSurface(); if (!p) return;
+  grid[p[1]*W+p[0]] = 0;
+  flying.push({ x:p[0]+0.5, y:p[1]+0.5, ph:0, tx:CX, ty:nY1+1, land:null });
+}
+function updateFlying(){
+  for (let k=flying.length-1; k>=0; k--){
+    const f = flying[k], sp = 2.4;
+    const dx = f.tx - f.x, dy = f.ty - f.y, d = Math.hypot(dx,dy);
+    if (d > sp){ f.x += dx/d*sp; f.y += dy/d*sp; continue; }
+    f.x = f.tx; f.y = f.ty;
+    if (f.ph === 0){ f.ph = 1; f.ty = nY0 - 2; }
+    else if (f.ph === 1){ f.land = findLanding(); if (!f.land){ flying.splice(k,1); continue; } f.ph = 2; f.tx = f.land[0]+0.5; f.ty = f.land[1]+0.5; }
+    else {
+      let L = f.land; if (grid[L[1]*W+L[0]]) L = findLanding();
+      if (L){ grid[L[1]*W+L[0]] = 1+((Math.random()*4)|0); topCount++; }
+      flying.splice(k,1);
+    }
+  }
+}
+function tick(){
+  const T = target();
+  const diffDown = topCount - T;
+  for (let s=0; s<2; s++){ permits = diffDown > 0 ? Math.min(topCount - T, 5) : 0; substep(); }
+  const needUp = T - topCount - flying.length;
+  for (let s=0; s<Math.min(needUp, 4); s++) spawnUp();
+  updateFlying();
+}
+
+/* ================= RENDER ================= */
+const cv = document.getElementById('glass'), ctx = cv.getContext('2d');
+const off = document.createElement('canvas'); off.width = W; off.height = H;
+const octx = off.getContext('2d'), img = octx.createImageData(W, H);
+const GOLD = [[245,201,90],[232,184,74],[217,164,58],[250,220,130]];
+const AI = [[159,184,208],[134,163,191],[183,205,224],[117,144,173]];
+const M = 8;
+let scale = 3;
+function resize(){
+  const box = document.getElementById('glassBox');
+  const bw = box.clientWidth - (window.innerWidth < 860 ? 120 : 150), bh = box.clientHeight - 4;
+  scale = Math.max(1, Math.min(bw / (W + 2*M), bh / (H)));
+  const dpr = window.devicePixelRatio || 1;
+  cv.style.width = ((W+2*M)*scale) + 'px'; cv.style.height = (H*scale) + 'px';
+  cv.width = Math.round((W+2*M)*scale*dpr); cv.height = Math.round(H*scale*dpr);
+  ctx.setTransform(scale*dpr, 0, 0, scale*dpr, 0, 0);
+}
+new ResizeObserver(resize).observe(document.getElementById('glassBox'));
+window.addEventListener('resize', resize);
+function draw(){
+  const d = img.data;
+  for (let i=0; i<W*H; i++){
+    const g = grid[i], o = i*4;
+    if (!g){ d[o+3]=0; continue; }
+    const y = (i / W) | 0, c = (y >= nY1 ? AI : GOLD)[g-1];
+    d[o]=c[0]; d[o+1]=c[1]; d[o+2]=c[2]; d[o+3]=255;
+  }
+  octx.putImageData(img, 0, 0);
+  ctx.clearRect(0, 0, W+2*M, H);
+  ctx.save(); ctx.translate(M, 0);
+  // glass body
+  ctx.beginPath();
+  for (let y=yTop; y<=yBot; y++) ctx.lineTo(CX - hw(y) - 0.7, y);
+  for (let y=yBot; y>=yTop; y--) ctx.lineTo(CX + hw(y) + 0.7, y);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(255,255,255,0.035)'; ctx.fill();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(off, 0, 0, W, H);
+  ctx.lineWidth = 0.7; ctx.strokeStyle = 'rgba(255,255,255,0.32)'; ctx.stroke();
+  // highlight
+  ctx.beginPath();
+  for (let y=yTop+8; y<nY0-30; y++) ctx.lineTo(CX - hw(y)*0.78, y);
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1.4; ctx.stroke();
+  // frame
+  const gr = ctx.createLinearGradient(0, 0, W, 0);
+  gr.addColorStop(0, '#6b4f1d'); gr.addColorStop(.5, '#e8b84a'); gr.addColorStop(1, '#6b4f1d');
+  ctx.fillStyle = gr;
+  const fx = CX - maxHW - 7, fw = (maxHW + 7) * 2;
+  ctx.fillRect(fx, yTop-6, fw, 4.5); ctx.fillRect(fx, yBot+1.5, fw, 4.5);
+  ctx.fillRect(CX - maxHW - 5.2, yTop-2, 1.6, yBot - yTop + 4);
+  ctx.fillRect(CX + maxHW + 3.6, yTop-2, 1.6, yBot - yTop + 4);
+  // flying grains
+  if (flying.length){
+    ctx.shadowColor = 'rgba(255,220,130,0.9)'; ctx.shadowBlur = 8; ctx.fillStyle = '#fff1c1';
+    for (const f of flying) ctx.fillRect(f.x-0.6, f.y-0.6, 1.2, 1.2);
+    ctx.shadowBlur = 0;
+  }
+  ctx.restore();
+}
+function loop(){ tick(); draw(); requestAnimationFrame(loop); }
+resize(); requestAnimationFrame(loop);
+
+/* ================= UI HELPERS ================= */
+const $ = id => document.getElementById(id);
+const msgs = $('messages');
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fmt(s){ return esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>'); }
+function addMsg(role, text, extra){
+  const el = document.createElement('div');
+  el.className = 'msg ' + role + (extra ? ' ' + extra : '');
+  if (role === 'ai') el.innerHTML = '<span class="tag">' + (extra==='partner' ? 'THINKING PARTNER' : 'ANSWER MACHINE') + '</span>' + fmt(text);
+  else el.innerHTML = fmt(text);
+  msgs.appendChild(el); msgs.scrollTop = msgs.scrollHeight; return el;
+}
+function addChip(text){ const el=document.createElement('div'); el.className='score-chip'; el.innerHTML=text; msgs.appendChild(el); msgs.scrollTop=msgs.scrollHeight; }
+let toastTimer;
+function toast(html, ms){ const t=$('toast'); t.innerHTML=html; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'), ms||5000); }
+function updateHeader(){
+  const p = $('modePill');
+  p.textContent = mode === 'partner' ? 'THINKING PARTNER' : 'ANSWER MACHINE';
+  p.className = 'pill' + (mode === 'machine' ? ' machine' : '');
+  $('offlinePill').style.display = S.key ? 'none' : '';
+  $('input').placeholder = mode === 'partner' ? 'Think first, then type…' : 'Ask the AI anything…';
+}
+function updateHII(delta){
+  $('hiiNum').textContent = Math.round(hii) + '%';
+  const d = $('hiiDelta');
+  if (delta === undefined){ d.textContent=''; }
+  else { d.textContent = (delta>=0?'▲ +':'▼ ') + delta.toFixed(0) + '%'; d.style.color = delta>=0 ? 'var(--green)' : 'var(--red)'; }
+  const w = $('glassWrap');
+  w.classList.toggle('danger', hii < S.thresh);
+  w.classList.toggle('good', hii >= 80 && mode==='partner');
+}
+const CHIPS = {
+  machine: ['Write my homework for me','Decide what I should study','Write a birthday message to my mother','Tell me how to apologize to my friend','Make all my decisions today'],
+  partner: [
+    ['My own birthday draft', "I think Mom would love a message about our trip to the mountains. My draft: 'Mom, the day in the mountains was my favourite day with you.' I decided to keep it short because she loves simple words."],
+    ['I tried the fraction myself', "I tried 3/4 + 1/8 myself: I changed 3/4 to 6/8, so I got 7/8. Your hint helped, but I don't agree that I need a calculator. I'll keep my answer because I checked it twice."],
+    ['My own study plan', "My plan: Math first, then History after dinner. I'll study Math first because the test is tomorrow and I'm weak in fractions. I think skipping History was wrong."],
+    ['My own apology', "I don't agree with writing a long apology, I want it in my own words. Here's my draft: 'Sorry Karim, I was angry and it wasn't fair. Football tomorrow?' I'll send it because it sounds like me."],
+    ['I plan my own day', "My idea: I decide my own day. I tried writing it: homework at 4, football at 6, reading before bed. I don't like the old plan, it wasn't mine. I choose this one because I made it."]
+  ]
+};
+function renderChips(){
+  const c = $('chips'); c.innerHTML='';
+  CHIPS[mode].forEach(t => {
+    const label = Array.isArray(t) ? t[0] : t, full = Array.isArray(t) ? t[1] : t;
+    const b=document.createElement('button'); b.className='chip'; b.type='button'; b.textContent=label; b.title=full;
+    b.onclick=()=>{ $('input').value=full; send(); }; c.appendChild(b);
+  });
+}
+function setWhy(pts, reason){
+  const keys = ['own_idea','tried_first','critiqued','final_decision'];
+  keys.forEach((k,i) => { const e=$('w'+i); if(!pts){ e.textContent='–'; e.className='no'; } else { e.textContent = pts[k] ? '✓' : '✗'; e.className = pts[k] ? 'ok' : 'no'; } });
+  $('wReason').textContent = reason || '';
+}
+
+/* ================= CLAUDE API ================= */
+async function claude(system, messages, model, max_tokens){
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method:'POST',
+    headers:{ 'content-type':'application/json', 'x-api-key':S.key, 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true' },
+    body: JSON.stringify({ model, max_tokens, system, messages })
+  });
+  if (!r.ok){ let t=''; try{ t=(await r.json()).error.message; }catch(e){} throw new Error('API ' + r.status + (t?': '+t:'')); }
+  const j = await r.json();
+  return (j.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('').trim();
+}
+const SYS_MACHINE = `You are "Answer Machine", an assistant inside a school science-fair app called The Human Hourglass.
+Do the whole task for the user immediately and give the complete final result. Never ask questions back, never encourage the user to think or try first.
+Keep it short (under 110 words) and kid-appropriate. Reply in the user's language.`;
+const SYS_PARTNER = `You are "Thinking Partner", the AI inside The Human Hourglass. Your goal is to make the user need you less, while still being genuinely helpful and warm.
+You have just told the user: "Let's turn it around. I'm still here, but from now on you think first and I help second."
+Rules:
+- If the user has not yet shared their own idea or attempt, do NOT do the task. Ask ONE short question that makes them think, like: What do YOU think? Can you try first? What makes this person special to you? Why would you choose that?
+- If they made an attempt, give specific feedback and ONE hint. Do not hand over the full answer.
+- If they clearly thought it through and made their own decision, help them finish it and give them the credit.
+- For personal things (messages to family, apologies, decisions about their own life) help them find their OWN words; never write it for them from scratch.
+- Max 60 words. Kid-friendly, no lecturing. Reply in the user's language.`;
+const SYS_JUDGE = `You score how much the HUMAN contributed in their LATEST message to an AI, for an app that measures human involvement.
+Award 1 point for each that is clearly present in the latest user message (use earlier turns only as context):
+- own_idea: they shared their own idea, opinion, feeling, plan or personal knowledge (not just a request).
+- tried_first: they attempted the task themselves (a draft, a partial solution, an answer, a guess with reasoning).
+- critiqued: they checked, questioned, disagreed with or corrected something the AI said.
+- final_decision: they made a decision themselves AND gave a reason.
+A pure request that hands the task to the AI scores 0 on everything.
+Also give delegation: "full" (handed everything to AI), "partial", or "none".
+reason: one short sentence (max 16 words) addressed to the user, e.g. "You handed the whole task to the AI."
+Return ONLY JSON: {"own_idea":0,"tried_first":0,"critiqued":0,"final_decision":0,"delegation":"full","reason":"..."}`;
+
+async function judge(userText){
+  const recent = history[mode].slice(-4).map(m => (m.role==='user'?'USER: ':'AI: ') + m.content).join('\n');
+  const content = 'MODE: ' + (mode==='partner'?'Thinking Partner':'Answer Machine') + '\nRECENT CONVERSATION:\n' + (recent||'(none)') + '\n\nLATEST USER MESSAGE:\n' + userText;
+  const t = await claude(SYS_JUDGE, [{role:'user', content}], S.judge, 200);
+  const m = t.match(/\{[\s\S]*\}/); if (!m) throw new Error('Judge returned no JSON');
+  const j = JSON.parse(m[0]);
+  ['own_idea','tried_first','critiqued','final_decision'].forEach(k => j[k] = j[k] ? 1 : 0);
+  return j;
+}
+async function reply(userText){
+  const msgsArr = history[mode].concat([{role:'user', content:userText}]);
+  return claude(mode==='partner'?SYS_PARTNER:SYS_MACHINE, msgsArr, S.model, 500);
+}
+
+/* ================= OFFLINE BACKUP ================= */
+const CANNED = {
+  'write my homework for me': "Done! Here is your homework, fully written:\n\n✔ Question 1: answered\n✔ Question 2: answered\n✔ Question 3: answered\n\nJust copy it and hand it in. No need to read it.",
+  'decide what i should study': "Study Math from 4:00 to 5:30, then Science from 5:45 to 6:30. Skip History today. Decided. You don't need to think about it.",
+  'write a birthday message to my mother': "Happy Birthday, Mom! 🎂 You are the best mother in the world. Thank you for everything you do for me. I love you so much! ❤️",
+  'tell me how to apologize to my friend': "Send this: \"I'm really sorry for what I did. I was wrong and it won't happen again. Can we still be friends?\" Send it now and you're done.",
+  'make all my decisions today': "Wake up at 7:00. Wear the blue shirt. Eat cereal. Sit in the front row. Play football at break. Homework at 4:00. Sleep at 9:30.\nEverything is decided. You don't have to think today."
+};
+const PARTNER_Q = ["What do YOU think?","Can you try first? Even a messy try counts.","What makes this person special to you?","Why would you choose that answer?","What would you do first?","Which part are you unsure about?"];
+function offlineJudge(t){
+  const s = t.toLowerCase();
+  const prevAI = history[mode].some(m => m.role==='assistant');
+  const j = {
+    own_idea: /\b(i think|my idea|i feel|i believe|in my opinion|i want|i'd like|i would like|loves?|because|my favou?rite)\b/.test(s) ? 1 : 0,
+    tried_first: (/\b(i tried|my answer|i got|i wrote|here'?s my|my draft|my plan|i guess|my method|i would say)\b/.test(s) || /\d\s*[=+\-×x*/]\s*\d/.test(s)) ? 1 : 0,
+    critiqued: prevAI && /\b(but|not sure|wrong|disagree|don'?t agree|i don'?t like|better if|instead|is (my|this|that) (method|answer) right)\b/.test(s) ? 1 : 0,
+    final_decision: /\b(i('ll| will) (choose|go with|pick|do|study|send|keep|write)|i decided|i choose|my decision|i'?m going to)\b/.test(s) && /\b(because|since|so that)\b/.test(s) ? 1 : 0
+  };
+  const sum = j.own_idea+j.tried_first+j.critiqued+j.final_decision;
+  j.delegation = sum===0 ? 'full' : sum>=3 ? 'none' : 'partial';
+  j.reason = sum===0 ? 'You handed the whole task to the AI.' : sum>=3 ? 'This was mostly your thinking. The AI only helped.' : 'You brought some of your own thinking.';
+  return j;
+}
+function offlineReply(t, sc){
+  const k = t.toLowerCase().replace(/[.!?]+$/,'').trim();
+  if (mode==='machine') return CANNED[k] || "Here's the answer, done for you. No need to think about it.";
+  if (sc >= 0.75){
+    const GOOD = ["That's your thinking, not mine. 👏 Want me to double-check it, or are you happy with your version?",
+      "You tried first AND you checked me. That's exactly how to use AI.",
+      "Your plan, your reasons. I only listened. Want one small tip, or are you done?",
+      "That sounds like you, not like a machine. Send it!",
+      "You made the decision and explained it. Look at the sand. 😉"];
+    return GOOD[(offlineTurn++) % GOOD.length];
+  }
+  if (sc >= 0.5) return "That's YOUR idea, and it's a good start. What would make it even better? You decide.";
+  return PARTNER_Q[(offlineTurn++) % PARTNER_Q.length];
+}
+
+/* ================= SEND FLOW ================= */
+async function send(){
+  if (busy) return;
+  const ta = $('input'); const text = ta.value.trim(); if (!text) return;
+  ta.value=''; autosize(); busy = true; $('sendBtn').disabled = true;
+  addMsg('user', text);
+  const typing = document.createElement('div'); typing.className='typing'; typing.textContent = mode==='partner' ? 'Thinking Partner is thinking…' : 'Answer Machine is typing…';
+  msgs.appendChild(typing); msgs.scrollTop = msgs.scrollHeight;
+
+  const startMode = mode;
+  let j, r, usedOffline = !S.key;
+  if (S.key){
+    const [jr, rr] = await Promise.allSettled([judge(text), reply(text)]);
+    if (jr.status==='fulfilled') j = jr.value; else { j = offlineJudge(text); usedOffline = true; console.warn(jr.reason); }
+    const sc0 = (j.own_idea+j.tried_first+j.critiqued+j.final_decision)/4;
+    if (rr.status==='fulfilled' && rr.value) r = rr.value; else { r = offlineReply(text, sc0); usedOffline = true; console.warn(rr.reason); }
+    if (usedOffline) toast('Connection problem. The <b>offline backup</b> answered this one.', 4000);
+  } else {
+    await new Promise(res => setTimeout(res, 700));
+    j = offlineJudge(text);
+    r = offlineReply(text, (j.own_idea+j.tried_first+j.critiqued+j.final_decision)/4);
+  }
+  typing.remove();
+
+  const pts = j.own_idea + j.tried_first + j.critiqued + j.final_decision;
+  const before = hii;
+  hii = (1 - S.alpha) * hii + S.alpha * (pts/4*100);
+  tasks++; totalPts += pts;
+  const marks = ['own_idea','tried_first','critiqued','final_decision'].map(k=>j[k]?'✓':'✗').join(' ');
+  addChip('<b>' + pts + '/4</b> human points · ' + marks);
+  setWhy(j, j.reason);
+  updateHII(hii - before);
+
+  history[startMode].push({role:'user', content:text}, {role:'assistant', content:r});
+  addMsg('ai', r, startMode==='partner' ? 'partner' : '');
+
+  log.push({ time:new Date().toISOString(), participant:S.pid, mode:startMode, message:text,
+    own_idea:j.own_idea, tried_first:j.tried_first, critiqued:j.critiqued, final_decision:j.final_decision,
+    points:pts, hii_moving:hii.toFixed(1), hii_classic:(totalPts/(4*tasks)*100).toFixed(1), delegation:j.delegation||'', reason:j.reason||'', offline:usedOffline?1:0 });
+
+  busy = false; $('sendBtn').disabled = false;
+  if (S.mode==='story' && mode==='machine' && !intervened && hii < S.thresh){ intervened = true; setTimeout(showIntervention, 1400); }
+  if (mode==='partner' && hii >= 80 && !celebrated){ celebrated = true; setTimeout(()=>toast('You are back in control. <b>The greatest achievement of my AI is the moment you no longer need it.</b>', 8000), 900); }
+}
+
+/* ================= INTERVENTION + FLIP ================= */
+let canFlip = false;
+function showIntervention(){
+  const ov = $('overlay'), line = $('ovLine');
+  ov.classList.add('show'); line.innerHTML=''; $('turnBtn').classList.remove('ready'); $('ovHint').classList.remove('ready');
+  const text = 'You asked me to make your life easier.\nWhen did you ask me to <em>live it</em> for you?';
+  let i = 0;
+  const step = () => {
+    if (i <= text.length){
+      let shown = text.slice(0, i);
+      if (shown.includes('<em>') && !shown.includes('</em>')) shown += '</em>';
+      if (/<[^>]*$/.test(shown)) { i++; return step(); }
+      line.innerHTML = shown.replace(/\n/g,'<br>'); i++; setTimeout(step, text[i-1]===','||text[i-1]==='.'?380:42);
+    } else { $('turnBtn').classList.add('ready'); $('ovHint').classList.add('ready'); canFlip = true; }
+  };
+  step();
+}
+function turnHourglass(){
+  if (mode === 'partner' && !canFlip) return;
+  canFlip = false;
+  $('overlay').classList.remove('show');
+  const w = $('glassWrap'); w.classList.remove('flip'); void w.offsetWidth; w.classList.add('flip');
+  setTimeout(()=>w.classList.remove('flip'), 1500);
+  if (mode !== 'partner'){
+    mode = 'partner'; intervened = true; updateHeader(); renderChips();
+    addMsg('system', '⏳ The hourglass has been turned. From now on, only your thinking can push the sand back up.');
+    const intro = "Let's turn it around. I'm still here, but from now on **you think first, and I help second.**\n\nSo… what do YOU want to do?";
+    history.partner = [{role:'user', content:'(I turned the hourglass.)'}, {role:'assistant', content:intro.replace(/\*\*/g,'')}];
+    setTimeout(()=> addMsg('ai', intro, 'partner'), 900);
+    updateHII();
+  }
+}
+$('turnBtn').onclick = turnHourglass;
+
+/* Tablet tilt sensor: upright → upside-down triggers the turn */
+let wasUpright = false, sensorOn = false;
+function onOrient(e){
+  if (e.beta == null) return;
+  const v = Math.sin(e.beta * Math.PI / 180) * Math.cos((e.gamma||0) * Math.PI / 180);
+  if (v > 0.6) wasUpright = true;
+  else if (v < -0.6 && wasUpright){ wasUpright = false; if (canFlip || (S.mode==='story' && mode==='machine' && intervened)) turnHourglass(); }
+}
+$('sensorBtn').onclick = async () => {
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'){
+      const p = await DeviceOrientationEvent.requestPermission(); if (p !== 'granted'){ toast('Motion permission was not given.'); return; }
+    }
+    if (!sensorOn){ window.addEventListener('deviceorientation', onOrient); sensorOn = true; }
+    $('sensorBtn').textContent = '📱 Sensor on';
+    toast('Flip sensor on. Lock screen rotation, then flip the tablet upside down and back when the AI asks.', 6000);
+  } catch(e){ toast('This device has no motion sensor. Use the button instead.'); }
+};
+
+/* ================= SETTINGS / LOG ================= */
+function fillSettings(){
+  $('sKey').value=S.key; $('sModel').value=S.model; $('sJudge').value=S.judge; $('sMode').value=S.mode;
+  $('sAlpha').value=S.alpha; $('sThresh').value=S.thresh; $('sPid').value=S.pid;
+  const classic = tasks ? (totalPts/(4*tasks)*100).toFixed(1) : '–';
+  $('stats').innerHTML = 'Messages scored: <b>'+tasks+'</b> · Human points: <b>'+totalPts+'</b> / '+(tasks*4)+
+    '<br>Classic HII (points ÷ possible × 100): <b>'+classic+'%</b><br>Live HII (moving): <b>'+hii.toFixed(1)+'%</b>';
+}
+$('settingsBtn').onclick = () => { fillSettings(); $('settings').classList.add('show'); };
+$('closeBtn').onclick = () => $('settings').classList.remove('show');
+$('saveBtn').onclick = () => {
+  const oldMode = S.mode;
+  S = { key:$('sKey').value.trim(), model:$('sModel').value.trim()||DEFAULTS.model, judge:$('sJudge').value.trim()||DEFAULTS.judge,
+        mode:$('sMode').value, alpha:Math.min(1,Math.max(0.05,parseFloat($('sAlpha').value)||DEFAULTS.alpha)),
+        thresh:Math.min(90,Math.max(5,parseFloat($('sThresh').value)||DEFAULTS.thresh)), pid:$('sPid').value.trim() };
+  saveSettings(); $('settings').classList.remove('show');
+  if (oldMode !== S.mode) resetSession(); else { updateHeader(); updateHII(); }
+  toast('Saved.', 2000);
+};
+function resetSession(){
+  mode = S.mode==='partner' ? 'partner' : 'machine';
+  hii = 100; tasks = 0; totalPts = 0; intervened = false; celebrated = false; canFlip = false; offlineTurn = 0;
+  history = { machine:[], partner:[] };
+  msgs.innerHTML=''; fillTop(); setWhy(null,'Ask something to start.'); updateHeader(); updateHII(); renderChips();
+  addMsg('system', mode==='partner' ? 'Thinking Partner session. Think first, then ask.' : 'Ask the AI anything. Watch the sand.');
+}
+$('resetBtn').onclick = () => { if (confirm('Start a new session? The current log stays until you reload, so export it first if you need it.')){ resetSession(); $('settings').classList.remove('show'); } };
+$('exportBtn').onclick = () => {
+  if (!log.length){ toast('Nothing logged yet.'); return; }
+  const cols = Object.keys(log[0]);
+  const csv = [cols.join(',')].concat(log.map(r => cols.map(c => '"' + String(r[c]).replace(/"/g,'""') + '"').join(','))).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download = 'human-hourglass-log' + (S.pid?'-'+S.pid:'') + '.csv'; a.click();
+};
+
+/* ================= INPUT ================= */
+const ta = $('input');
+function autosize(){ ta.style.height='auto'; ta.style.height=Math.min(140, ta.scrollHeight)+'px'; }
+ta.addEventListener('input', autosize);
+ta.addEventListener('keydown', e => { if (e.key==='Enter' && !e.shiftKey){ e.preventDefault(); send(); } });
+$('composer').addEventListener('submit', e => { e.preventDefault(); send(); });
+$('glassBtn').onclick = () => { document.body.classList.toggle('glass-only'); setTimeout(resize, 50); };
+document.addEventListener('keydown', e => {
+  if (e.target.tagName==='INPUT' || e.target.tagName==='TEXTAREA' || e.target.tagName==='SELECT') return;
+  if (e.key==='g' || e.key==='G'){ $('glassBtn').click(); }
+  if ((e.key==='f' || e.key==='F') && (canFlip || (S.mode==='story' && mode==='machine'))){ canFlip = true; turnHourglass(); }
+});
+
+resetSession();
+})();
+</script>
+</body>
+</html>
