@@ -59,6 +59,7 @@ canvas{display:block}
 .msg.user{align-self:flex-end;background:#2a2416;border:1px solid #4a3c1c;border-bottom-right-radius:4px}
 .msg.ai{align-self:flex-start;background:var(--panel2);border:1px solid var(--line);border-bottom-left-radius:4px}
 .msg.ai.partner{border-color:#5a4920}
+.msg .intro.cat-line{font-size:21px;color:#f3c97a;margin-top:-4px}
 .msg .intro{display:block;font-family:"Cormorant Garamond",serif;font-style:italic;font-size:19px;color:var(--gold2);margin:2px 0 8px;line-height:1.3}
 .msg .tag{display:block;font-size:10px;letter-spacing:.15em;font-weight:700;color:var(--muted);margin-bottom:4px}
 .msg .nudge{display:block;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);color:var(--gold2);font-style:italic;font-size:14px}
@@ -446,12 +447,19 @@ const msgs = $('messages');
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmt(s){ return esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>'); }
 let introShown = false;
+// Every question gets the line of its category.
+function lineFor(cat){
+  if (cat === 'directions') return 'You stopped learning the street.';
+  if (cat === 'personal')   return 'You stopped finding the words.';
+  if (cat === 'decisions')  return 'You stopped trusting yourself.';
+  return 'You stopped wondering.';
+}
 const INTRO = 'Every time you ask me something, a little of you falls to my side...';
-function addMsg(role, text, extra){
+function addMsg(role, text, extra, line){
   const el = document.createElement('div');
   el.className = 'msg ' + role + (extra ? ' ' + extra : '');
   if (role === 'ai'){
-    const intro = introShown ? '' : '<span class="intro">' + INTRO + '</span>';
+    const intro = (introShown ? '' : '<span class="intro">' + INTRO + '</span>') + (line ? '<span class="intro cat-line">' + esc(line) + '</span>' : '');
     introShown = true;
     el.innerHTML = '<span class="tag">' + (extra==='partner' ? 'THINKING PARTNER' : 'ANSWER MACHINE') + '</span>' + intro + fmt(text);
   }
@@ -525,6 +533,7 @@ Rules:
 - For personal things (messages to family, apologies, decisions about their own life) help them find their OWN words; never write it for them from scratch.
 - Max 60 words. Kid-friendly, no lecturing. Reply in the user's language.`;
 const CATS = {
+  directions:{ label:'🗺️ Directions',          w:0.8 },
   facts:     { label:'🔎 Facts & information', w:0.2 },
   learning:  { label:'💡 Explain & learn',     w:0.4 },
   homework:  { label:'📚 Homework & school',   w:1.0 },
@@ -541,6 +550,7 @@ Award 1 point for each that is clearly present in the latest user message (use e
 - final_decision: they made a decision themselves AND gave a reason.
 A pure request that hands the task to the AI scores 0 on everything.
 Also classify the latest message into ONE category:
+- directions: how to get somewhere, which way to go, routes, finding a place
 - facts: looking up a fact or information (what, when, where, how many…)
 - learning: asking for an explanation to understand something
 - homework: doing school work, exercises, essays, projects
@@ -580,6 +590,7 @@ const CANNED = {
 const PARTNER_Q = ["What do YOU think?","Can you try first? Even a messy try counts.","What makes this person special to you?","Why would you choose that answer?","What would you do first?","Which part are you unsure about?"];
 function offlineCategory(t){
   const s = t.toLowerCase();
+  if (/\b(how (do|can|should) i (get|go|walk|drive) to|directions? to|the way to|which way|route to|take me to|how far is|navigate|wein (el|l)?\s?tari2)\b/.test(s)) return 'directions';
   if (/\b(birthday|mom|mother|mama|dad|father|brother|sister|friend|apolog|sorry|love|miss|feel|sad|angry|message to|text to|letter to|thank)\b/.test(s)) return 'personal';
   if (/\b(decide|decision|choose|should i|what should|plan|schedule|my day|today|tomorrow|study first)\b/.test(s)) return 'decisions';
   if (/\b(homework|exercise|essay|assignment|project|worksheet|solve|fraction|equation|test|exam|quiz|summar)/.test(s) || /\d+\s*\/\s*\d+/.test(s)) return 'homework';
@@ -589,6 +600,7 @@ function offlineCategory(t){
   return 'other';
 }
 const MACHINE_BY_CAT = {
+  directions: "Sure, I'll guide you turn by turn. Where are you now, and where do you want to go?",
   homework: "Sure! Send me your homework and I'll solve all of it for you. 📚",
   decisions: "Okay, I'll decide for you. Tell me your options and I'll pick one.",
   personal: "Of course, I'll write it for you. Who is it for, and what's it about?",
@@ -699,7 +711,7 @@ async function send(){
   // Memory-test material: in Answer Machine mode the AI's text is the result; in Thinking Partner mode the human's own text is.
   if (startMode==='machine') items.push({ mode:'machine', topic:topicOf(text) || ('the ' + cat.label.replace(/^\S+\s/,'').toLowerCase() + ' task'), text:r, n:tasks });
   else if (pts >= 2) items.push({ mode:'partner', topic:topicOf(text) || ('the ' + cat.label.replace(/^\S+\s/,'').toLowerCase() + ' task'), text:quotedDraft(text), n:tasks });
-  const aiEl = addMsg('ai', r, startMode==='partner' ? 'partner' : '');
+  const aiEl = addMsg('ai', r, startMode==='partner' ? 'partner' : '', lineFor(j.category));
   const nudge = startMode==='machine' ? nudgeFor(cat, hii) : '';
   if (nudge){ const n = document.createElement('span'); n.className='nudge'; n.textContent = nudge; aiEl.appendChild(n); msgs.scrollTop = msgs.scrollHeight; }
 
@@ -764,7 +776,7 @@ function vagueRequest(text, j){
   delta(VAGUE, '🙋 Asked for help', { category:j.category, ladder:'vague' });
   const msg = "Sure! 😊 What exactly do you want to ask? Send me the question.";
   history[mode].push({role:'user', content:text}, {role:'assistant', content:msg});
-  addMsg('ai', msg, mode==='partner' ? 'partner' : '');
+  addMsg('ai', msg, mode==='partner' ? 'partner' : '', lineFor(j.category));
 }
 function startLadder(q, j){
   const cat = CATS[j.category] || CATS.other;
@@ -776,7 +788,7 @@ function startLadder(q, j){
   log.push({ time:new Date().toISOString(), participant:S.pid, mode:mode, message:q, category:j.category, ladder:'ask', ladder_change:0, hii_moving:hii.toFixed(1) });
   const msg = "Do you want a hint or the answer? 💡\n(Or try it yourself first and type your answer. Your brain can do this! 💪)";
   history[mode].push({role:'user', content:q}, {role:'assistant', content:msg.replace(/\n/g,' ')});
-  ladderButtons(addMsg('ai', msg, mode==='partner' ? 'partner' : ''));
+  ladderButtons(addMsg('ai', msg, mode==='partner' ? 'partner' : '', lineFor(j.category)));
 }
 const SYS_HINT = `A child asked a question in a learning app. Give ONE short hint (max 30 words) that moves them one step closer. NEVER state the final answer or the result. Kid-friendly. Reply in the child's language.`;
 const SYS_ANSWER = `A child asked a question in a learning app and wants the answer now. Give the correct answer first, then show in at most 3 short steps how to get it. Max 70 words. Kid-friendly. Reply in the child's language.`;
