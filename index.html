@@ -99,6 +99,24 @@ form.composer button:disabled{opacity:.5;cursor:default}
 .stats{font-size:13px;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px;line-height:1.6}
 .stats b{color:var(--text)}
 
+.memo .q{font-family:"Cormorant Garamond",serif;font-size:clamp(22px,3vw,32px);line-height:1.25;margin:6px 0 14px}
+.memo .q em{color:var(--gold2);font-style:normal}
+.memo textarea{width:100%;min-height:110px;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:12px;font-size:16px;font-family:inherit;resize:vertical}
+.memo .step{font-size:11px;letter-spacing:.2em;color:var(--muted);font-weight:700}
+.memo .bars{margin:14px 0}
+.memo .bar{margin:12px 0}
+.memo .bar .lab{display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px}
+.memo .bar .lab b{font-family:"Cormorant Garamond",serif;font-size:26px;line-height:1}
+.memo .track{height:14px;border-radius:99px;background:var(--bg);border:1px solid var(--line);overflow:hidden}
+.memo .fill{height:100%;width:0;border-radius:99px;transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+.memo .fill.ai{background:linear-gradient(90deg,#4b6a88,var(--ai))}
+.memo .fill.me{background:linear-gradient(90deg,#8a6d2c,var(--gold2))}
+.memo .verdict{font-family:"Cormorant Garamond",serif;font-size:clamp(20px,2.6vw,28px);text-align:center;margin:16px 0 8px;color:var(--gold2)}
+.memo details{margin-top:8px;font-size:13px;color:var(--muted)}
+.memo details p{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;color:var(--text);line-height:1.5}
+.memo mark{background:rgba(232,184,74,.3);color:var(--text);border-radius:3px;padding:0 2px}
+.memo .math{font-size:12px;color:var(--muted);text-align:center}
+.msg.system button{margin-top:8px;background:var(--gold);color:#1a1405;border:0;border-radius:999px;padding:8px 16px;font-weight:700;cursor:pointer;font-size:13px}
 body.glass-only main{grid-template-columns:1fr}
 body.glass-only .chat-panel,body.glass-only .why{display:none}
 body.glass-only .glass-panel{border-right:0}
@@ -109,6 +127,12 @@ body.glass-only .glass-panel{border-right:0}
   .why{display:none}
   .brand p{display:none}
   #offlinePill{display:none!important}
+  #memoBtn,#sensorBtn{font-size:0;padding:7px 9px}
+  #memoBtn::before{content:'🧠';font-size:14px}
+  #sensorBtn::before{content:'📱';font-size:14px}
+  .hdr-right{gap:6px}
+  .brand h1{font-size:16px}
+  .pill{padding:5px 8px;font-size:10px}
   header{padding:10px 12px}
   .msg{max-width:92%}
 }
@@ -124,6 +148,7 @@ body.glass-only .glass-panel{border-right:0}
     <span id="modePill" class="pill machine">ANSWER MACHINE</span>
     <span id="offlinePill" class="pill offline" style="display:none">OFFLINE BACKUP</span>
     <button class="icon-btn" id="sensorBtn" title="Let the tablet's tilt sensor flip the hourglass">📱 Flip sensor</button>
+    <button class="icon-btn" id="memoBtn" title="Memory test: do you remember what you wrote?">🧠 Memory test</button>
     <button class="icon-btn" id="glassBtn" title="Show only the hourglass (G)">⏳</button>
     <button class="icon-btn" id="settingsBtn" title="Settings">⚙︎</button>
   </div>
@@ -168,6 +193,10 @@ body.glass-only .glass-panel{border-right:0}
 </div>
 
 <div class="toast" id="toast"></div>
+
+<div class="modal memo" id="memo">
+  <div class="card" id="memoCard"></div>
+</div>
 
 <div class="modal" id="settings">
   <div class="card">
@@ -236,6 +265,7 @@ let intervened = false, celebrated = false, busy = false;
 let history = { machine:[], partner:[] };
 let log = [];
 let offlineTurn = 0;
+let items = [];   // texts produced in the session, for the memory test
 
 /* ================= HOURGLASS SIMULATION ================= */
 const W = 110, H = 210, CX = W/2;
@@ -563,6 +593,9 @@ async function send(){
   updateHII(hii - before);
 
   history[startMode].push({role:'user', content:text}, {role:'assistant', content:r});
+  // Memory-test material: in Answer Machine mode the AI's text is the result; in Thinking Partner mode the human's own text is.
+  if (startMode==='machine') items.push({ mode:'machine', topic:topicOf(text), text:r, n:tasks });
+  else if (pts >= 2) items.push({ mode:'partner', topic:topicOf(text), text:quotedDraft(text), n:tasks });
   addMsg('ai', r, startMode==='partner' ? 'partner' : '');
 
   log.push({ time:new Date().toISOString(), participant:S.pid, mode:startMode, message:text,
@@ -571,7 +604,8 @@ async function send(){
 
   busy = false; $('sendBtn').disabled = false;
   if (S.mode==='story' && mode==='machine' && !intervened && hii < S.thresh){ intervened = true; setTimeout(showIntervention, 1400); }
-  if (mode==='partner' && hii >= 80 && !celebrated){ celebrated = true; setTimeout(()=>toast('You are back in control. <b>The greatest achievement of my AI is the moment you no longer need it.</b>', 8000), 900); }
+  if (mode==='partner' && hii >= 80 && !celebrated){ celebrated = true; setTimeout(()=>toast('You are back in control. <b>The greatest achievement of my AI is the moment you no longer need it.</b>', 8000), 900);
+    setTimeout(offerMemoryTest, 3200); }
 }
 
 /* ================= INTERVENTION + FLIP ================= */
@@ -627,6 +661,104 @@ $('sensorBtn').onclick = async () => {
   } catch(e){ toast('This device has no motion sensor. Use the button instead.'); }
 };
 
+/* ================= MEMORY TEST ================= */
+const TOPICS = [
+  [/birthday|mom\b|mother|mama/i, 'the birthday message to Mom'],
+  [/apolog|sorry|friend/i, 'the apology to your friend'],
+  [/fraction|\d\s*\/\s*\d|homework|math problem/i, 'the homework / fraction answer'],
+  [/study|test tomorrow|history/i, 'the study plan'],
+  [/decision|my (own )?day|schedule|today/i, 'the plan for your day']
+];
+function quotedDraft(t){
+  // If the human wrote a draft in quotes, the draft itself is the text to remember.
+  const m = t.match(/[“"]([^”"]{12,})[”"]/) || t.match(/(?:^|\s)'(.{12,}?)'(?=[\s.,!?]|$)/);
+  return m ? m[1] : t;
+}
+function topicOf(t){ for (const [re,name] of TOPICS) if (re.test(t)) return name; return null; }
+const STOP = new Set('she her his him has had did who how why its are the and you your for with that this from have are was were will just what when then them they their there here into about been but not all can its it\'s our out one two also very much more some than only even back like make made want would could should need does done dont don\'t i\'m i\'ll it\'s let\'s mine yours thank thanks'.split(' '));
+function words(t){ return (t.toLowerCase().match(/[a-z\u00c0-\u024f\u0600-\u06ff0-9']+/g) || []).map(w=>w.replace(/^'+|'+$/g,'')); }
+function keyWords(t){ return [...new Set(words(t).filter(w => (w.length >= 3 || /\d/.test(w)) && !STOP.has(w)))]; }
+function stem(w){ return w.replace(/(ing|ed|es|s)$/,''); }
+function recallScore(original, answer){
+  const keys = keyWords(original); if (!keys.length) return { pct:0, hit:[], keys:[] };
+  const ans = new Set(words(answer).map(stem));
+  const hit = keys.filter(k => ans.has(stem(k)));
+  return { pct: Math.round(hit.length / keys.length * 100), hit, keys };
+}
+function highlight(text, hit){
+  const H = new Set(hit.map(stem));
+  return esc(text).replace(/[A-Za-z\u00c0-\u024f0-9']+/g, w => H.has(stem(w.toLowerCase())) ? '<mark>'+w+'</mark>' : w).replace(/\n/g,'<br>');
+}
+function pickTests(){
+  const m = items.filter(i=>i.mode==='machine'), p = items.filter(i=>i.mode==='partner');
+  // Best case: the same topic done both ways (e.g. a birthday message the AI wrote vs one you wrote).
+  for (const [,name] of TOPICS){
+    const a = m.slice().reverse().find(x=>x.topic===name), b = p.slice().reverse().find(x=>x.topic===name);
+    if (a && b) return [a,b];
+  }
+  const out = [];
+  const pick = arr => arr.slice().reverse().find(x=>x.topic) || arr[arr.length-1];
+  if (m.length) out.push(pick(m)); if (p.length) out.push(pick(p));
+  if (out.length===1){ const more = (out[0].mode==='machine'?m:p).filter(x=>x!==out[0]); if (more.length) out.push(pick(more)); }
+  return out;
+}
+function offerMemoryTest(){
+  if (!items.length) return;
+  const el = addMsg('system', '🧠 One last thing. Without scrolling up… do you still remember what was written?');
+  const b = document.createElement('button'); b.textContent = 'Take the memory test'; b.onclick = startMemoryTest;
+  el.appendChild(document.createElement('br')); el.appendChild(b);
+}
+let memo = null;
+function startMemoryTest(){
+  const tests = pickTests();
+  if (!tests.length){ toast('Do a few tasks first, then take the memory test.'); return; }
+  memo = { tests, i:0, answers:[] };
+  $('toast').classList.remove('show');
+  $('messages').style.filter = 'blur(10px)';
+  $('memo').classList.add('show'); showMemoQ();
+}
+function showMemoQ(){
+  const t = memo.tests[memo.i], label = t.topic || ('the text from task #' + t.n);
+  const who = t.mode==='machine' ? 'the AI wrote for you' : 'you wrote yourself';
+  $('memoCard').innerHTML =
+    '<div class="step">MEMORY TEST · ' + (memo.i+1) + ' / ' + memo.tests.length + '</div>' +
+    '<div class="q">Remember <em>' + esc(label) + '</em> that ' + who + '?<br>Write every word or sentence you remember.</div>' +
+    '<textarea id="memoA" placeholder="No looking back. Type what you remember…"></textarea>' +
+    '<div class="row-btns"><button class="btn primary" id="memoNext">' + (memo.i+1 < memo.tests.length ? 'Next' : 'See my results') + '</button>' +
+    '<button class="btn" id="memoSkip">I don’t remember anything</button><button class="btn" id="memoClose">Cancel</button></div>';
+  setTimeout(()=>$('memoA').focus(), 50);
+  $('memoNext').onclick = () => nextMemo($('memoA').value);
+  $('memoSkip').onclick = () => nextMemo('');
+  $('memoClose').onclick = closeMemo;
+}
+function nextMemo(ans){
+  memo.answers.push(ans); memo.i++;
+  if (memo.i < memo.tests.length) showMemoQ(); else showMemoResults();
+}
+function showMemoResults(){
+  const res = memo.tests.map((t,k) => Object.assign({ t, ans:memo.answers[k] }, recallScore(t.text, memo.answers[k])));
+  const avg = mode => { const r = res.filter(x=>x.t.mode===mode); return r.length ? Math.round(r.reduce((a,x)=>a+x.pct,0)/r.length) : null; };
+  const ai = avg('machine'), me = avg('partner');
+  let verdict = '';
+  if (ai!==null && me!==null) verdict = me > ai ? 'What you write yourself, you remember.<br>What AI writes for you, disappears.' : me < ai ? 'Interesting… this time the AI’s words stayed with you more.' : 'Same memory both ways this time.';
+  else verdict = (ai!==null ? (ai < 40 ? 'You barely remember what the AI wrote for you.' : 'You remembered some of it.') : (me >= 40 ? 'Your own words stayed with you.' : 'Try writing a bit more yourself.'));
+  const bar = (cls, name, v) => v===null ? '' : '<div class="bar"><div class="lab"><span>' + name + '</span><b>' + v + '%</b></div><div class="track"><div class="fill ' + cls + '" data-w="' + v + '"></div></div></div>';
+  $('memoCard').innerHTML =
+    '<div class="step">MEMORY TEST · RESULTS</div>' +
+    '<div class="bars">' + bar('ai','🤖 Text the AI wrote for you', ai) + bar('me','🧠 Text you wrote yourself', me) + '</div>' +
+    '<div class="verdict">' + verdict + '</div>' +
+    '<div class="math">Memory score = key words you remembered ÷ key words in the text × 100</div>' +
+    res.map(x => '<details><summary>' + esc(x.t.topic || ('Task #' + x.t.n)) + ' (' + (x.t.mode==='machine'?'AI wrote it':'you wrote it') + '): ' + x.hit.length + ' / ' + x.keys.length + ' key words</summary><p>' + highlight(x.t.text, x.hit) + '</p></details>').join('') +
+    '<div class="row-btns"><button class="btn primary" id="memoDone">Close</button></div>';
+  setTimeout(()=>document.querySelectorAll('#memoCard .fill').forEach(f=>f.style.width=f.dataset.w+'%'), 60);
+  $('memoDone').onclick = closeMemo;
+  res.forEach(x => log.push({ time:new Date().toISOString(), participant:S.pid, mode:x.t.mode, message:'MEMORY TEST: ' + (x.t.topic||('task '+x.t.n)),
+    memory_recall_pct:x.pct, memory_keywords_hit:x.hit.length, memory_keywords_total:x.keys.length, memory_answer:x.ans }));
+  addMsg('system', '🧠 Memory test: ' + (ai!==null ? 'AI-written text remembered ' + ai + '%' : '') + (ai!==null && me!==null ? ' · ' : '') + (me!==null ? 'your own text remembered ' + me + '%' : ''));
+}
+function closeMemo(){ $('memo').classList.remove('show'); $('messages').style.filter=''; memo = null; }
+$('memoBtn').onclick = startMemoryTest;
+
 /* ================= SETTINGS / LOG ================= */
 function fillSettings(){
   $('sKey').value=S.key; $('sModel').value=S.model; $('sJudge').value=S.judge; $('sMode').value=S.mode;
@@ -649,15 +781,15 @@ $('saveBtn').onclick = () => {
 function resetSession(){
   mode = S.mode==='partner' ? 'partner' : 'machine';
   hii = 100; tasks = 0; totalPts = 0; intervened = false; celebrated = false; canFlip = false; offlineTurn = 0;
-  history = { machine:[], partner:[] };
+  history = { machine:[], partner:[] }; items = [];
   msgs.innerHTML=''; fillTop(); setWhy(null,'Ask something to start.'); updateHeader(); updateHII(); renderChips();
   addMsg('system', mode==='partner' ? 'Thinking Partner session. Think first, then ask.' : 'Ask the AI anything. Watch the sand.');
 }
 $('resetBtn').onclick = () => { if (confirm('Start a new session? The current log stays until you reload, so export it first if you need it.')){ resetSession(); $('settings').classList.remove('show'); } };
 $('exportBtn').onclick = () => {
   if (!log.length){ toast('Nothing logged yet.'); return; }
-  const cols = Object.keys(log[0]);
-  const csv = [cols.join(',')].concat(log.map(r => cols.map(c => '"' + String(r[c]).replace(/"/g,'""') + '"').join(','))).join('\n');
+  const cols = [...new Set(log.flatMap(r => Object.keys(r)))];
+  const csv = [cols.join(',')].concat(log.map(r => cols.map(c => '"' + String(r[c] ?? '').replace(/"/g,'""') + '"').join(','))).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
   a.download = 'human-hourglass-log' + (S.pid?'-'+S.pid:'') + '.csv'; a.click();
 };
