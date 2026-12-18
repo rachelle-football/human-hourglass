@@ -58,6 +58,7 @@ canvas{display:block}
 .msg.user{align-self:flex-end;background:#2a2416;border:1px solid #4a3c1c;border-bottom-right-radius:4px}
 .msg.ai{align-self:flex-start;background:var(--panel2);border:1px solid var(--line);border-bottom-left-radius:4px}
 .msg.ai.partner{border-color:#5a4920}
+.msg .intro{display:block;font-family:"Cormorant Garamond",serif;font-style:italic;font-size:19px;color:var(--gold2);margin:2px 0 8px;line-height:1.3}
 .msg .tag{display:block;font-size:10px;letter-spacing:.15em;font-weight:700;color:var(--muted);margin-bottom:4px}
 .msg .nudge{display:block;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);color:var(--gold2);font-style:italic;font-size:14px}
 .ladder-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
@@ -233,7 +234,7 @@ body.glass-only .glass-panel{border-right:0}
     <div class="field">
       <label>Memory weight α (how much the newest message counts)</label>
       <input id="sAlpha" type="number" min="0.05" max="1" step="0.05">
-      <small>HII<sub>new</sub> = HII<sub>old</sub> + α × w × (points ÷ 4 × 100 − HII<sub>old</sub>), w = category weight</small>
+      <small>HII<sub>new</sub> = HII<sub>old</sub> + α × w × (points ÷ 4 × 100 − HII<sub>old</sub>), w = category weight. The first question of a session costs at most 1%.</small>
     </div>
     <div class="field">
       <label>Turn the hourglass when HII drops below (%)</label>
@@ -434,10 +435,16 @@ const $ = id => document.getElementById(id);
 const msgs = $('messages');
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmt(s){ return esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>'); }
+let introShown = false;
+const INTRO = 'Every time you ask me something, a little of you falls to my side...';
 function addMsg(role, text, extra){
   const el = document.createElement('div');
   el.className = 'msg ' + role + (extra ? ' ' + extra : '');
-  if (role === 'ai') el.innerHTML = '<span class="tag">' + (extra==='partner' ? 'THINKING PARTNER' : 'ANSWER MACHINE') + '</span>' + fmt(text);
+  if (role === 'ai'){
+    const intro = introShown ? '' : '<span class="intro">' + INTRO + '</span>';
+    introShown = true;
+    el.innerHTML = '<span class="tag">' + (extra==='partner' ? 'THINKING PARTNER' : 'ANSWER MACHINE') + '</span>' + intro + fmt(text);
+  }
   else el.innerHTML = fmt(text);
   msgs.appendChild(el); msgs.scrollTop = msgs.scrollHeight; return el;
 }
@@ -531,9 +538,10 @@ Also classify the latest message into ONE category:
 - personal: messages to family or friends, apologies, feelings, relationships
 - creative: stories, poems, drawings, ideas for something to create
 - other: anything else
+Also give specific: 1 if the latest message says exactly what they want (the actual question, exercise or task); 0 if it only asks for help in general without the actual question (e.g. "can you help me with maths?", "I need help with my homework").
 Also give delegation: "full" (handed everything to AI), "partial", or "none".
 reason: one short sentence (max 16 words) addressed to the user, e.g. "You handed the whole task to the AI."
-Return ONLY JSON: {"category":"homework","own_idea":0,"tried_first":0,"critiqued":0,"final_decision":0,"delegation":"full","reason":"..."}`;
+Return ONLY JSON: {"category":"homework","specific":1,"own_idea":0,"tried_first":0,"critiqued":0,"final_decision":0,"delegation":"full","reason":"..."}`;
 
 async function judge(userText){
   const recent = history[mode].slice(-4).map(m => (m.role==='user'?'USER: ':'AI: ') + m.content).join('\n');
@@ -543,6 +551,7 @@ async function judge(userText){
   const j = JSON.parse(m[0]);
   ['own_idea','tried_first','critiqued','final_decision'].forEach(k => j[k] = j[k] ? 1 : 0);
   if (!CATS[j.category]) j.category = offlineCategory(userText);
+  j.specific = (j.specific === 0 || j.specific === false) ? 0 : 1;
   return j;
 }
 async function reply(userText){
@@ -585,6 +594,10 @@ function nudgeFor(cat, level){
   if (level < 70) return "💭 By the way, want to try this one yourself first? I can give you a hint instead.";
   return '';
 }
+function isVague(t){
+  const s = t.toLowerCase();
+  return /\b(help|helps|assist|sa3ed|sa3edne|sa3idni|tse3d|tse3dne|tsa3edne)\b/.test(s) && !/\d/.test(s) && !/\b(what is|how (do|does|many|much)|why|solve|calculate|find)\b/.test(s) && s.split(/\s+/).length <= 10;
+}
 function offlineJudge(t){
   const s = t.toLowerCase();
   const prevAI = history[mode].some(m => m.role==='assistant');
@@ -597,6 +610,7 @@ function offlineJudge(t){
   const sum = j.own_idea+j.tried_first+j.critiqued+j.final_decision;
   j.delegation = sum===0 ? 'full' : sum>=3 ? 'none' : 'partial';
   j.category = offlineCategory(t);
+  j.specific = isVague(t) ? 0 : 1;
   j.reason = sum===0 ? 'You handed the whole task to the AI.' : sum>=3 ? 'This was mostly your thinking. The AI only helped.' : 'You brought some of your own thinking.';
   return j;
 }
@@ -635,6 +649,7 @@ async function send(){
   if (S.key && startMode==='partner'){
     try { j = await judge(text); } catch(e){ j = offlineJudge(text); usedOffline = true; console.warn(e); }
     const pts0 = j.own_idea+j.tried_first+j.critiqued+j.final_decision;
+    if (!j.specific && pts0 < 2){ typing.remove(); vagueRequest(text, j); busy = false; $('sendBtn').disabled = false; return; }
     if (ladderFits(j, text, pts0)){ typing.remove(); startLadder(text, j); busy = false; $('sendBtn').disabled = false; return; }
     try { r = await reply(text); } catch(e){ r = offlineReply(text, pts0/4); usedOffline = true; console.warn(e); }
     if (usedOffline) toast('Connection problem. The <b>offline backup</b> answered this one.', 4000);
@@ -647,7 +662,9 @@ async function send(){
   } else {
     await new Promise(res => setTimeout(res, 700));
     j = offlineJudge(text);
-    if (startMode==='partner' && ladderFits(j, text, j.own_idea+j.tried_first+j.critiqued+j.final_decision)){ typing.remove(); startLadder(text, j); busy = false; $('sendBtn').disabled = false; return; }
+    const p0 = j.own_idea+j.tried_first+j.critiqued+j.final_decision;
+    if (startMode==='partner' && !j.specific && p0 < 2){ typing.remove(); vagueRequest(text, j); busy = false; $('sendBtn').disabled = false; return; }
+    if (startMode==='partner' && ladderFits(j, text, p0)){ typing.remove(); startLadder(text, j); busy = false; $('sendBtn').disabled = false; return; }
     r = offlineReply(text, (j.own_idea+j.tried_first+j.critiqued+j.final_decision)/4);
   }
   typing.remove();
@@ -656,10 +673,14 @@ async function send(){
   const before = hii;
   const cat = CATS[j.category] || CATS.other;
   // Not every AI use costs the same thinking: w = how much of YOUR thinking this kind of task needs.
-  hii = hii + S.alpha * cat.w * (pts/4*100 - hii);
+  // The very first question of a session costs at most 1% (asking for help is not a crime).
+  const firstQ = tasks === 0;
+  let change = S.alpha * cat.w * (pts/4*100 - hii);
+  if (firstQ) change = Math.max(change, FIRST_Q);
+  hii = Math.max(0, Math.min(100, hii + change));
   tasks++; totalPts += pts;
   const marks = ['own_idea','tried_first','critiqued','final_decision'].map(k=>j[k]?'✓':'✗').join(' ');
-  addChip(cat.label + ' <span style="opacity:.7">(weight ' + cat.w + ')</span> · <b>' + pts + '/4</b> human points · ' + marks);
+  addChip(cat.label + ' <span style="opacity:.7">(weight ' + cat.w + ')</span> · <b>' + pts + '/4</b> human points · ' + marks + (firstQ ? ' · first question (max ' + FIRST_Q + '%)' : ''));
   $('wCat').innerHTML = 'Category: ' + cat.label + ' <small>· weight ' + cat.w + '</small>';
   setWhy(j, j.reason);
   updateHII(hii - before);
@@ -674,7 +695,7 @@ async function send(){
 
   log.push({ time:new Date().toISOString(), participant:S.pid, mode:startMode, message:text,
     own_idea:j.own_idea, tried_first:j.tried_first, critiqued:j.critiqued, final_decision:j.final_decision,
-    category:j.category, weight:cat.w, points:pts, hii_moving:hii.toFixed(1), hii_classic:(totalPts/(4*tasks)*100).toFixed(1), delegation:j.delegation||'', reason:j.reason||'', offline:usedOffline?1:0 });
+    category:j.category, weight:cat.w, points:pts, first_question:firstQ?1:0, hii_moving:hii.toFixed(1), hii_classic:(totalPts/(4*tasks)*100).toFixed(1), delegation:j.delegation||'', reason:j.reason||'', offline:usedOffline?1:0 });
 
   busy = false; $('sendBtn').disabled = false;
   if (S.mode==='story' && mode==='machine' && !intervened && hii < S.thresh){ intervened = true; setTimeout(showIntervention, 1400); }
@@ -687,8 +708,13 @@ function checkCelebrate(){
 
 /* ================= HELP LADDER (Thinking Partner) =================
    A question to solve is never answered straight away:
-   ask = −2% · hint = −5% · show the answer = −10% · solved alone = +5% · solved after a hint = +2% */
-const LADDER = { ask:-2, hint:-5, answer:-10, solo:5, afterHint:2 };
+   The question itself costs nothing: the app asks "hint or answer?" and waits.
+   hint = −3% · the answer (straight away, or after a hint) = −8% · solved alone = +5% · solved after a hint = +2%
+   A vague request for help ("can you help me with maths?") = −1%.
+   The first question of a session (any mode) costs at most FIRST_Q. */
+const FIRST_Q = -1;
+const VAGUE = -1;
+const LADDER = { ask:0, hint:-3, answer:-8, solo:5, afterHint:2 };
 let ladder = null;   // { q, stage:'asked'|'hinted', cat }
 function parseArith(t){
   const s = ' ' + t.toLowerCase().replace(/×|\btimes\b|\bmultiplied by\b/g,'*').replace(/÷|\bdivided by\b/g,'/').replace(/\bplus\b/g,'+').replace(/\bminus\b/g,'-').replace(/(\d)\s*x\s*(\d)/g,'$1*$2') + ' ';
@@ -701,7 +727,7 @@ function parseArith(t){
 }
 function ladderFits(j, text, pts){
   if (pts >= 2) return false;   // they already brought their own thinking
-  return j.category==='homework' || j.category==='learning' || !!parseArith(text);
+  return j.category==='homework' || j.category==='learning' || j.category==='facts' || !!parseArith(text);
 }
 function delta(d, label, extra){
   const b = hii; hii = Math.max(0, Math.min(100, hii + d));
@@ -712,20 +738,31 @@ function delta(d, label, extra){
 }
 function ladderButtons(el){
   const box = document.createElement('div'); box.className = 'ladder-btns';
-  if (ladder.stage === 'asked'){ const h = document.createElement('button'); h.textContent = '💡 Give me a hint (' + LADDER.hint + '%)'; h.onclick = () => ladderHint(box); box.appendChild(h); }
-  const a = document.createElement('button'); a.textContent = '🔓 Show me the answer (' + LADDER.answer + '%)'; a.onclick = () => ladderAnswer(box); box.appendChild(a);
+  if (ladder.stage === 'asked'){ const h = document.createElement('button'); h.textContent = '💡 A hint (' + LADDER.hint + '%)'; h.onclick = () => ladderHint(box); box.appendChild(h); }
+  const a = document.createElement('button'); a.textContent = '🔓 The answer (' + LADDER.answer + '%)'; a.onclick = () => ladderAnswer(box); box.appendChild(a);
   el.appendChild(box); msgs.scrollTop = msgs.scrollHeight;
 }
 function disableLadderButtons(){ document.querySelectorAll('.ladder-btns button').forEach(b => b.disabled = true); }
 function closeLadder(){ ladder = null; disableLadderButtons(); }
+function vagueRequest(text, j){
+  const cat = CATS[j.category] || CATS.other;
+  tasks++;
+  $('wCat').innerHTML = 'Category: ' + cat.label + ' <small>· asked for help</small>';
+  setWhy(j, 'You asked for help. What exactly do you need?');
+  delta(VAGUE, '🙋 Asked for help', { category:j.category, ladder:'vague' });
+  const msg = "Sure! 😊 What exactly do you want to ask? Send me the question.";
+  history.partner.push({role:'user', content:text}, {role:'assistant', content:msg});
+  addMsg('ai', msg, 'partner');
+}
 function startLadder(q, j){
   const cat = CATS[j.category] || CATS.other;
   ladder = { q, stage:'asked', cat };
   $('wCat').innerHTML = 'Category: ' + cat.label + ' <small>· help ladder</small>';
   setWhy(j, 'A question to solve: you try first.');
   tasks++;
-  delta(LADDER.ask, cat.label + ' · you asked', { category:j.category, ladder:'ask' });
-  const msg = "Your brain can do this one! 💪\nTry first and type your answer.\nStuck? Ask me for a hint.";
+  addChip(cat.label + ' · your question · <b>0%</b> (waiting for your choice)');
+  log.push({ time:new Date().toISOString(), participant:S.pid, mode:'partner', message:q, category:j.category, ladder:'ask', ladder_change:0, hii_moving:hii.toFixed(1) });
+  const msg = "Do you want a hint or the answer? 💡\n(Or try it yourself first and type your answer. Your brain can do this! 💪)";
   history.partner.push({role:'user', content:q}, {role:'assistant', content:msg.replace(/\n/g,' ')});
   ladderButtons(addMsg('ai', msg, 'partner'));
 }
@@ -735,8 +772,10 @@ const SYS_CHECK = `A child in a learning app was asked to solve QUESTION by them
 Decide:
 - is_attempt: true if MESSAGE is the child's own answer or attempt at QUESTION (even if wrong); false if it is a new question, a request, or unrelated.
 - correct: true if the attempt is right (or essentially right).
+- wants_answer: true if MESSAGE asks the app to just give, tell or show the answer, or simply chooses "the answer" (in any language, e.g. "the answer", "no I want the answer", "just tell me", "3tine l jawab").
+- wants_hint: true if MESSAGE asks for a hint or a clue, or simply chooses "hint".
 - feedback: one short kid-friendly sentence. If correct, praise how they did it. If wrong, point to the mistake WITHOUT giving the answer.
-Return ONLY JSON: {"is_attempt":true,"correct":false,"feedback":"..."}`;
+Return ONLY JSON: {"is_attempt":true,"correct":false,"wants_answer":false,"wants_hint":false,"feedback":"..."}`;
 function offlineHint(q){
   const m = parseArith(q);
   if (!m) return "Break the question into small steps. What is the very first thing you need to find out?";
@@ -750,7 +789,12 @@ function offlineAnswer(q){
   if (!m) return "In offline mode I can't solve this one. Add the API key in ⚙︎ for real answers.";
   return m.a + " " + m.sym + " " + m.b + " = **" + m.val + "**.\n" + (m.op==='*' ? m.b + " groups of " + m.a + " make " + m.val + "." : m.op==='/' ? m.val + " groups of " + m.b + " fit into " + m.a + "." : "Count it step by step and you get " + m.val + ".");
 }
+const WANTS_ANSWER_SHORT = /^\s*(no[,!.]?\s*)?(i\s+)?(want|need)?\s*(the\s+|el\s+|l\s+)?(answer|jawab|jaweb)\s*(please|plz|pls)?\s*[.!]*\s*$/i;
+const WANTS_ANSWER = /\b(want|need)\s+(the\s+)?(answer|result|solution)\b|\b(give|tell|show)\s+(me\s+)?(the\s+)?(answer|result|solution)\b|\bjust (tell|give|show)( me)?\b|\b(3tine|a3tine|e3tine|3atine|2elle|2olle|2ole|2ele)\s+(el\s+|l\s+)?(jawab|jaweb|answer|natije)\b|\banswer (please|plz|pls)\b/i;
+const WANTS_HINT = /\b(hint|hints|clue|tip)\b/i;
 function offlineCheck(q, t){
+  if (WANTS_ANSWER.test(t) || WANTS_ANSWER_SHORT.test(t)) return { is_attempt:false, wants_answer:true };
+  if (WANTS_HINT.test(t)) return { is_attempt:false, wants_hint:true };
   const m = parseArith(q);
   if (m){
     const n = t.replace(/,/g,'').match(/-?\d+(?:\.\d+)?/g);
@@ -762,8 +806,8 @@ function offlineCheck(q, t){
   return { is_attempt:true, correct:null, feedback:"I can't check this offline, but you tried first. That's what counts!" };
 }
 async function ladderAsk(sys, content){ return claude(sys, [{role:'user', content}], S.model, 300); }
-async function ladderHint(box){
-  if (!ladder || busy) return; busy = true; disableLadderButtons();
+async function ladderHint(box, typed){
+  if (!ladder || (busy && !typed)) return; busy = true; disableLadderButtons();
   let h; try { h = S.key ? await ladderAsk(SYS_HINT, ladder.q) : offlineHint(ladder.q); } catch(e){ h = offlineHint(ladder.q); }
   ladder.stage = 'hinted';
   delta(LADDER.hint, '💡 Hint', { ladder:'hint' });
@@ -771,8 +815,8 @@ async function ladderHint(box){
   ladderButtons(addMsg('ai', '💡 ' + h + '\n\nNow try again and type your answer!', 'partner'));
   busy = false;
 }
-async function ladderAnswer(box){
-  if (!ladder || busy) return; busy = true; disableLadderButtons();
+async function ladderAnswer(box, typed){
+  if (!ladder || (busy && !typed)) return; busy = true; disableLadderButtons();
   let a; try { a = S.key ? await ladderAsk(SYS_ANSWER, ladder.q) : offlineAnswer(ladder.q); } catch(e){ a = offlineAnswer(ladder.q); }
   delta(LADDER.answer, '🔓 Answer shown', { ladder:'answer' });
   history.partner.push({role:'user', content:'(asked for the answer)'}, {role:'assistant', content:a});
@@ -783,6 +827,14 @@ async function tryAttempt(text, typing){
   let c;
   try { c = S.key ? JSON.parse((await ladderAsk(SYS_CHECK, 'QUESTION: ' + ladder.q + '\nMESSAGE: ' + text)).match(/\{[\s\S]*\}/)[0]) : offlineCheck(ladder.q, text); }
   catch(e){ c = offlineCheck(ladder.q, text); }
+  // Typed instead of pressing the buttons: "give me the answer" (−7%) or "a hint please" (−3%).
+  const typedAnswer = !!(c && c.wants_answer);
+  const typedHint = !typedAnswer && !!(c && c.wants_hint);
+  if (typedAnswer || typedHint){
+    typing.remove();
+    if (typedAnswer) await ladderAnswer(null, true); else await ladderHint(null, true);
+    return true;
+  }
   if (!c || !c.is_attempt) return false;
   typing.remove();
   history.partner.push({role:'user', content:text});
@@ -978,7 +1030,7 @@ $('saveBtn').onclick = () => {
 function resetSession(){
   mode = S.mode==='partner' ? 'partner' : 'machine';
   hii = 100; tasks = 0; totalPts = 0; intervened = false; celebrated = false; canFlip = false; offlineTurn = 0;
-  history = { machine:[], partner:[] }; items = []; ladder = null;
+  history = { machine:[], partner:[] }; items = []; ladder = null; introShown = false;
   msgs.innerHTML=''; fillTop(); setWhy(null,'Ask something to start.'); $('wCat').textContent='Category: –'; updateHeader(); updateHII(); renderChips();
   addMsg('system', mode==='partner' ? 'Thinking Partner session. Think first, then ask.' : 'Ask the AI anything. Watch the sand.');
 }
