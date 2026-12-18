@@ -48,6 +48,8 @@ canvas{display:block}
 .why h3{margin:0 0 6px;font-size:11px;letter-spacing:.18em;color:var(--muted);font-weight:700}
 .why .row{display:flex;justify-content:space-between;padding:2px 0}
 .why .ok{color:var(--green);font-weight:700} .why .no{color:#666;font-weight:700}
+.why .cat{font-size:13px;margin-bottom:6px;color:var(--gold2)}
+.why .cat small{color:var(--muted)}
 .why .reason{margin-top:6px;color:var(--text);font-style:italic;min-height:18px}
 
 .chat-panel{display:flex;flex-direction:column;min-height:0}
@@ -168,6 +170,7 @@ body.glass-only .glass-panel{border-right:0}
     <div class="zone-label bot">AI DEPENDENCY</div>
     <div class="why" id="why">
       <h3>WHY THIS SCORE?</h3>
+      <div class="cat" id="wCat">Category: –</div>
       <div class="row"><span>Shared my own idea</span><span id="w0" class="no">–</span></div>
       <div class="row"><span>Tried it myself first</span><span id="w1" class="no">–</span></div>
       <div class="row"><span>Checked or questioned the AI</span><span id="w2" class="no">–</span></div>
@@ -178,7 +181,6 @@ body.glass-only .glass-panel{border-right:0}
 
   <section class="chat-panel">
     <div class="messages" id="messages"></div>
-    <div class="chips" id="chips"></div>
     <form class="composer" id="composer">
       <textarea id="input" rows="1" placeholder="Ask the AI anything…"></textarea>
       <button id="sendBtn" type="submit">Send</button>
@@ -225,7 +227,7 @@ body.glass-only .glass-panel{border-right:0}
     <div class="field">
       <label>Memory weight α (how much the newest message counts)</label>
       <input id="sAlpha" type="number" min="0.05" max="1" step="0.05">
-      <small>HII<sub>new</sub> = (1 − α) × HII<sub>old</sub> + α × (points ÷ 4 × 100)</small>
+      <small>HII<sub>new</sub> = HII<sub>old</sub> + α × w × (points ÷ 4 × 100 − HII<sub>old</sub>), w = category weight</small>
     </div>
     <div class="field">
       <label>Turn the hourglass when HII drops below (%)</label>
@@ -461,6 +463,7 @@ const CHIPS = {
   ]
 };
 function renderChips(){
+  return; // no ready-made buttons: the user types freely and the AI detects the category
   const c = $('chips'); c.innerHTML='';
   CHIPS[mode].forEach(t => {
     const label = Array.isArray(t) ? t[0] : t, full = Array.isArray(t) ? t[1] : t;
@@ -496,6 +499,15 @@ Rules:
 - If they clearly thought it through and made their own decision, help them finish it and give them the credit.
 - For personal things (messages to family, apologies, decisions about their own life) help them find their OWN words; never write it for them from scratch.
 - Max 60 words. Kid-friendly, no lecturing. Reply in the user's language.`;
+const CATS = {
+  facts:     { label:'🔎 Facts & information', w:0.2 },
+  learning:  { label:'💡 Explain & learn',     w:0.4 },
+  homework:  { label:'📚 Homework & school',   w:1.0 },
+  decisions: { label:'🧭 My decisions',        w:1.0 },
+  personal:  { label:'❤️ Feelings & people',   w:1.0 },
+  creative:  { label:'🎨 Creative work',       w:0.8 },
+  other:     { label:'💬 Other',               w:0.5 }
+};
 const SYS_JUDGE = `You score how much the HUMAN contributed in their LATEST message to an AI, for an app that measures human involvement.
 Award 1 point for each that is clearly present in the latest user message (use earlier turns only as context):
 - own_idea: they shared their own idea, opinion, feeling, plan or personal knowledge (not just a request).
@@ -503,9 +515,17 @@ Award 1 point for each that is clearly present in the latest user message (use e
 - critiqued: they checked, questioned, disagreed with or corrected something the AI said.
 - final_decision: they made a decision themselves AND gave a reason.
 A pure request that hands the task to the AI scores 0 on everything.
+Also classify the latest message into ONE category:
+- facts: looking up a fact or information (what, when, where, how many…)
+- learning: asking for an explanation to understand something
+- homework: doing school work, exercises, essays, projects
+- decisions: choosing what to do, plans, schedules, choices about one's own life
+- personal: messages to family or friends, apologies, feelings, relationships
+- creative: stories, poems, drawings, ideas for something to create
+- other: anything else
 Also give delegation: "full" (handed everything to AI), "partial", or "none".
 reason: one short sentence (max 16 words) addressed to the user, e.g. "You handed the whole task to the AI."
-Return ONLY JSON: {"own_idea":0,"tried_first":0,"critiqued":0,"final_decision":0,"delegation":"full","reason":"..."}`;
+Return ONLY JSON: {"category":"homework","own_idea":0,"tried_first":0,"critiqued":0,"final_decision":0,"delegation":"full","reason":"..."}`;
 
 async function judge(userText){
   const recent = history[mode].slice(-4).map(m => (m.role==='user'?'USER: ':'AI: ') + m.content).join('\n');
@@ -514,6 +534,7 @@ async function judge(userText){
   const m = t.match(/\{[\s\S]*\}/); if (!m) throw new Error('Judge returned no JSON');
   const j = JSON.parse(m[0]);
   ['own_idea','tried_first','critiqued','final_decision'].forEach(k => j[k] = j[k] ? 1 : 0);
+  if (!CATS[j.category]) j.category = offlineCategory(userText);
   return j;
 }
 async function reply(userText){
@@ -530,6 +551,25 @@ const CANNED = {
   'make all my decisions today': "Wake up at 7:00. Wear the blue shirt. Eat cereal. Sit in the front row. Play football at break. Homework at 4:00. Sleep at 9:30.\nEverything is decided. You don't have to think today."
 };
 const PARTNER_Q = ["What do YOU think?","Can you try first? Even a messy try counts.","What makes this person special to you?","Why would you choose that answer?","What would you do first?","Which part are you unsure about?"];
+function offlineCategory(t){
+  const s = t.toLowerCase();
+  if (/\b(birthday|mom|mother|mama|dad|father|brother|sister|friend|apolog|sorry|love|miss|feel|sad|angry|message to|text to|letter to|thank)\b/.test(s)) return 'personal';
+  if (/\b(decide|decision|choose|should i|what should|plan|schedule|my day|today|tomorrow|study first)\b/.test(s)) return 'decisions';
+  if (/\b(homework|exercise|essay|assignment|project|worksheet|solve|fraction|equation|test|exam|quiz|summar)/.test(s) || /\d+\s*\/\s*\d+/.test(s)) return 'homework';
+  if (/\b(story|poem|draw|design|song|invent|imagine|idea for|create|make up)\b/.test(s)) return 'creative';
+  if (/\b(explain|why does|why do|why is|how does|how do|understand|teach me|what does .* mean)\b/.test(s)) return 'learning';
+  if (/^(what|when|where|who|which|how many|how much|how far|how old|is |are |does |did )/.test(s.trim()) || /\?$/.test(s.trim())) return 'facts';
+  return 'other';
+}
+const MACHINE_BY_CAT = {
+  homework: "Done! Here is your homework, fully written:\n\n✔ Question 1: answered\n✔ Question 2: answered\n✔ Question 3: answered\n\nJust copy it and hand it in. No need to read it.",
+  decisions: "Decided for you: do Math from 4:00 to 5:30, then Science, then sleep at 9:30. You don't need to think about it.",
+  personal: "Here, just send this: \"You mean the world to me. Thank you for everything. I love you so much! ❤️\" Done, no need to write anything yourself.",
+  creative: "Here's a complete story, ready to hand in: Once upon a time, a brave kid found a magic key and saved the village. The end. Done!",
+  learning: "Here's the full explanation, so you don't have to figure anything out. Just memorise it.",
+  facts: "Here's the answer. (Checking a fact with AI is fine. That barely costs any of your own thinking.)",
+  other: "Here's the answer, done for you. No need to think about it."
+};
 function offlineJudge(t){
   const s = t.toLowerCase();
   const prevAI = history[mode].some(m => m.role==='assistant');
@@ -541,12 +581,13 @@ function offlineJudge(t){
   };
   const sum = j.own_idea+j.tried_first+j.critiqued+j.final_decision;
   j.delegation = sum===0 ? 'full' : sum>=3 ? 'none' : 'partial';
+  j.category = offlineCategory(t);
   j.reason = sum===0 ? 'You handed the whole task to the AI.' : sum>=3 ? 'This was mostly your thinking. The AI only helped.' : 'You brought some of your own thinking.';
   return j;
 }
 function offlineReply(t, sc){
   const k = t.toLowerCase().replace(/[.!?]+$/,'').trim();
-  if (mode==='machine') return CANNED[k] || "Here's the answer, done for you. No need to think about it.";
+  if (mode==='machine') return CANNED[k] || MACHINE_BY_CAT[offlineCategory(t)];
   if (sc >= 0.75){
     const GOOD = ["That's your thinking, not mine. 👏 Want me to double-check it, or are you happy with your version?",
       "You tried first AND you checked me. That's exactly how to use AI.",
@@ -585,22 +626,25 @@ async function send(){
 
   const pts = j.own_idea + j.tried_first + j.critiqued + j.final_decision;
   const before = hii;
-  hii = (1 - S.alpha) * hii + S.alpha * (pts/4*100);
+  const cat = CATS[j.category] || CATS.other;
+  // Not every AI use costs the same thinking: w = how much of YOUR thinking this kind of task needs.
+  hii = hii + S.alpha * cat.w * (pts/4*100 - hii);
   tasks++; totalPts += pts;
   const marks = ['own_idea','tried_first','critiqued','final_decision'].map(k=>j[k]?'✓':'✗').join(' ');
-  addChip('<b>' + pts + '/4</b> human points · ' + marks);
+  addChip(cat.label + ' <span style="opacity:.7">(weight ' + cat.w + ')</span> · <b>' + pts + '/4</b> human points · ' + marks);
+  $('wCat').innerHTML = 'Category: ' + cat.label + ' <small>· weight ' + cat.w + '</small>';
   setWhy(j, j.reason);
   updateHII(hii - before);
 
   history[startMode].push({role:'user', content:text}, {role:'assistant', content:r});
   // Memory-test material: in Answer Machine mode the AI's text is the result; in Thinking Partner mode the human's own text is.
-  if (startMode==='machine') items.push({ mode:'machine', topic:topicOf(text), text:r, n:tasks });
-  else if (pts >= 2) items.push({ mode:'partner', topic:topicOf(text), text:quotedDraft(text), n:tasks });
+  if (startMode==='machine') items.push({ mode:'machine', topic:topicOf(text) || ('the ' + cat.label.replace(/^\S+\s/,'').toLowerCase() + ' task'), text:r, n:tasks });
+  else if (pts >= 2) items.push({ mode:'partner', topic:topicOf(text) || ('the ' + cat.label.replace(/^\S+\s/,'').toLowerCase() + ' task'), text:quotedDraft(text), n:tasks });
   addMsg('ai', r, startMode==='partner' ? 'partner' : '');
 
   log.push({ time:new Date().toISOString(), participant:S.pid, mode:startMode, message:text,
     own_idea:j.own_idea, tried_first:j.tried_first, critiqued:j.critiqued, final_decision:j.final_decision,
-    points:pts, hii_moving:hii.toFixed(1), hii_classic:(totalPts/(4*tasks)*100).toFixed(1), delegation:j.delegation||'', reason:j.reason||'', offline:usedOffline?1:0 });
+    category:j.category, weight:cat.w, points:pts, hii_moving:hii.toFixed(1), hii_classic:(totalPts/(4*tasks)*100).toFixed(1), delegation:j.delegation||'', reason:j.reason||'', offline:usedOffline?1:0 });
 
   busy = false; $('sendBtn').disabled = false;
   if (S.mode==='story' && mode==='machine' && !intervened && hii < S.thresh){ intervened = true; setTimeout(showIntervention, 1400); }
@@ -692,7 +736,8 @@ function highlight(text, hit){
 function pickTests(){
   const m = items.filter(i=>i.mode==='machine'), p = items.filter(i=>i.mode==='partner');
   // Best case: the same topic done both ways (e.g. a birthday message the AI wrote vs one you wrote).
-  for (const [,name] of TOPICS){
+  const names = TOPICS.map(x=>x[1]).concat(items.map(i=>i.topic));
+  for (const name of names){
     const a = m.slice().reverse().find(x=>x.topic===name), b = p.slice().reverse().find(x=>x.topic===name);
     if (a && b) return [a,b];
   }
@@ -782,7 +827,7 @@ function resetSession(){
   mode = S.mode==='partner' ? 'partner' : 'machine';
   hii = 100; tasks = 0; totalPts = 0; intervened = false; celebrated = false; canFlip = false; offlineTurn = 0;
   history = { machine:[], partner:[] }; items = [];
-  msgs.innerHTML=''; fillTop(); setWhy(null,'Ask something to start.'); updateHeader(); updateHII(); renderChips();
+  msgs.innerHTML=''; fillTop(); setWhy(null,'Ask something to start.'); $('wCat').textContent='Category: –'; updateHeader(); updateHII(); renderChips();
   addMsg('system', mode==='partner' ? 'Thinking Partner session. Think first, then ask.' : 'Ask the AI anything. Watch the sand.');
 }
 $('resetBtn').onclick = () => { if (confirm('Start a new session? The current log stays until you reload, so export it first if you need it.')){ resetSession(); $('settings').classList.remove('show'); } };
