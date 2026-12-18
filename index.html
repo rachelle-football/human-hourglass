@@ -511,6 +511,7 @@ function setWhy(pts, reason){
 }
 
 /* ================= CLAUDE API ================= */
+let lastApiError = '';
 async function claude(system, messages, model, max_tokens){
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method:'POST',
@@ -669,15 +670,16 @@ async function send(){
   }
   let j, r, usedOffline = !S.key;
   if (S.key){
-    try { j = await judge(text); } catch(e){ j = offlineJudge(text); usedOffline = true; console.warn(e); }
+    try { j = await judge(text); } catch(e){ j = offlineJudge(text); usedOffline = true; lastApiError = e.message; console.warn(e); }
+    if (usedOffline) toast('Claude did not answer, so the <b>offline backup</b> did.<br><small>Reason: ' + esc(lastApiError || 'no connection') + '</small>', 9000);
     const pts0 = j.own_idea+j.tried_first+j.critiqued+j.final_decision;
     // The kid already tried it themselves: check their work, never "hint or answer?".
     if (j.tried_first){ typing.remove(); await selfCheck(text, j); busy = false; $('sendBtn').disabled = false; return; }
     const ladderOn = startMode==='partner' || !firstLadderDone;
     if (ladderOn && !j.specific && pts0 < 2){ typing.remove(); vagueRequest(text, j); busy = false; $('sendBtn').disabled = false; return; }
     if (ladderOn && ladderFits(j, text, pts0)){ typing.remove(); startLadder(text, j); busy = false; $('sendBtn').disabled = false; return; }
-    try { r = await reply(text); } catch(e){ r = offlineReply(text, pts0/4); usedOffline = true; console.warn(e); }
-    if (usedOffline) toast('Connection problem. The <b>offline backup</b> answered this one.', 4000);
+    try { r = await reply(text); } catch(e){ r = offlineReply(text, pts0/4); usedOffline = true; lastApiError = e.message; console.warn(e); }
+    if (usedOffline) toast('Claude did not answer, so the <b>offline backup</b> did.<br><small>Reason: ' + esc(lastApiError || 'no connection') + '</small>', 9000);
   } else {
     await new Promise(res => setTimeout(res, 700));
     j = offlineJudge(text);
