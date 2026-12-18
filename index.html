@@ -44,6 +44,7 @@ canvas{display:block}
 .hii{position:absolute;left:66.5%;top:27%;text-align:left;pointer-events:none;text-shadow:0 2px 10px rgba(0,0,0,.85)}
 .hii .num{font-family:"Cormorant Garamond",serif;font-weight:700;font-size:3.5em;color:var(--gold2);line-height:1}
 .hii .cap{font-size:.72em;letter-spacing:.2em;color:#cfc9bd;margin-top:.3em;line-height:1.5}
+.hii .meas{font-size:.62em;color:#cfc9bd;margin-top:.45em;letter-spacing:.04em}
 .hii .delta{font-size:.85em;font-weight:700;margin-top:.35em;min-height:1.2em}
 .why{width:100%;max-width:440px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px;font-size:13px}
 .why h3{margin:0 0 6px;font-size:11px;letter-spacing:.18em;color:var(--muted);font-weight:700}
@@ -203,7 +204,8 @@ body.glass-only .glass-panel{border-right:0}
         <div class="zone-label bot">AI<br>DEPENDENCY</div>
         <div class="hii">
           <div class="num" id="hiiNum">100%</div>
-          <div class="cap">HUMAN<br>INVOLVEMENT</div>
+          <div class="cap">HOURGLASS<br>BALANCE</div>
+          <div class="meas" id="hiiMeas">Measured involvement:<br>—</div>
           <div class="delta" id="hiiDelta"></div>
         </div>
       </div>
@@ -489,6 +491,7 @@ const msgs = $('messages');
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmt(s){ return esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>'); }
 let introShown = false;
+let lastQ = '';   // the last question the kid asked (a bare answer like "x = 4" is checked against it)
 // Every question gets the line of its category.
 function lineFor(cat){
   if (cat === 'directions') return 'You stopped learning the street.';
@@ -520,6 +523,8 @@ function updateHeader(){
 }
 function updateHII(delta){
   $('hiiNum').textContent = Math.round(hii) + '%';
+  // Measured involvement = human points ÷ possible points, only once there is data.
+  $('hiiMeas').innerHTML = tasks ? 'Measured involvement:<br><b>' + totalPts + ' / ' + (tasks*4) + '</b> points · <b>' + Math.round(totalPts / (4*tasks) * 100) + '%</b>' : 'Measured involvement:<br>—';
   const d = $('hiiDelta');
   if (delta === undefined){ d.textContent=''; }
   else { d.textContent = (delta>=0?'▲ +':'▼ ') + delta.toFixed(0) + '%'; d.style.color = delta>=0 ? 'var(--green)' : 'var(--red)'; }
@@ -681,7 +686,7 @@ function offlineJudge(t){
 }
 function offlineReply(t, sc){
   const k = t.toLowerCase().replace(/[.!?]+$/,'').trim();
-  if (mode==='machine') return CANNED[k] || (parseArith(t) ? offlineAnswer(t) : MACHINE_BY_CAT[offlineCategory(t)]);
+  if (mode==='machine') return CANNED[k] || (mathSkill(t) ? offlineAnswer(t) : MACHINE_BY_CAT[offlineCategory(t)]);
   if (sc >= 0.75){
     const GOOD = ["That's your thinking, not mine. 👏 Want me to double-check it, or are you happy with your version?",
       "You tried first AND you checked me. That's exactly how to use AI.",
@@ -704,6 +709,7 @@ async function send(){
   msgs.appendChild(typing); msgs.scrollTop = msgs.scrollHeight;
 
   const startMode = mode;
+  const prevQ = lastQ;
   // Thinking Partner: if a question is open on the help ladder, this message may be the child's own answer.
   if (ladder){
     const done = await tryAttempt(text, typing);
@@ -716,7 +722,8 @@ async function send(){
     if (usedOffline) toast('Claude did not answer, so the <b>offline backup</b> did.<br><small>Reason: ' + esc(lastApiError || 'no connection') + '</small>', 9000);
     const pts0 = j.own_idea+j.tried_first+j.critiqued+j.final_decision;
     // The kid already tried it themselves: check their work, never "hint or answer?".
-    if (j.tried_first){ typing.remove(); await selfCheck(text, j); busy = false; $('sendBtn').disabled = false; return; }
+    if (j.tried_first){ typing.remove(); await selfCheck(text, j, prevQ); busy = false; $('sendBtn').disabled = false; return; }
+    lastQ = text;
     const ladderOn = startMode==='partner' || !firstLadderDone;
     if (ladderOn && !j.specific && pts0 < 2){ typing.remove(); vagueRequest(text, j); busy = false; $('sendBtn').disabled = false; return; }
     if (ladderOn && ladderFits(j, text, pts0)){ typing.remove(); startLadder(text, j); busy = false; $('sendBtn').disabled = false; return; }
@@ -726,7 +733,8 @@ async function send(){
     await new Promise(res => setTimeout(res, 700));
     j = offlineJudge(text);
     const p0 = j.own_idea+j.tried_first+j.critiqued+j.final_decision;
-    if (j.tried_first){ typing.remove(); await selfCheck(text, j); busy = false; $('sendBtn').disabled = false; return; }
+    if (j.tried_first){ typing.remove(); await selfCheck(text, j, prevQ); busy = false; $('sendBtn').disabled = false; return; }
+    lastQ = text;
     if ((startMode==='partner' || !firstLadderDone) && !j.specific && p0 < 2){ typing.remove(); vagueRequest(text, j); busy = false; $('sendBtn').disabled = false; return; }
     if ((startMode==='partner' || !firstLadderDone) && ladderFits(j, text, p0)){ typing.remove(); startLadder(text, j); busy = false; $('sendBtn').disabled = false; return; }
     r = offlineReply(text, (j.own_idea+j.tried_first+j.critiqued+j.final_decision)/4);
@@ -759,9 +767,9 @@ async function send(){
 
   history[startMode].push({role:'user', content:text}, {role:'assistant', content:r});
   // Memory-test material: in Answer Machine mode the AI's text is the result; in Thinking Partner mode the human's own text is.
-  if (startMode==='machine' && offCheckable(text, j.category)) addOff(text, 'ai');
-  if (startMode==='machine') items.push({ mode:'machine', topic:topicOf(text) || ('the ' + cat.label.replace(/^\S+\s/,'').toLowerCase() + ' task'), text:r, n:tasks });
-  else if (pts >= 2) items.push({ mode:'partner', topic:topicOf(text) || ('the ' + cat.label.replace(/^\S+\s/,'').toLowerCase() + ' task'), text:quotedDraft(text), n:tasks });
+  if (startMode==='machine' && offCheckable(text, j.category) && gaveAnswer(text, r, usedOffline)) addOff(text, 'ai');
+  if (startMode==='machine' && memoWorthy(r, j.category, text)) items.push({ mode:'machine', topic:topicOf(text) || ('the ' + cat.label.replace(/^\S+\s/,'').toLowerCase() + ' task'), text:r, n:tasks });
+  else if (startMode!=='machine' && pts >= 2 && memoWorthy(quotedDraft(text), j.category)) items.push({ mode:'partner', topic:topicOf(text) || ('the ' + cat.label.replace(/^\S+\s/,'').toLowerCase() + ' task'), text:quotedDraft(text), n:tasks });
   const aiEl = addMsg('ai', r, startMode==='partner' ? 'partner' : '', lineFor(j.category));
   const nudge = startMode==='machine' ? nudgeFor(cat, hii) : '';
   if (nudge){ const n = document.createElement('span'); n.className='nudge'; n.textContent = nudge; aiEl.appendChild(n); msgs.scrollTop = msgs.scrollHeight; }
@@ -779,6 +787,7 @@ function aiFailed(r){ return /offline mode I can'?t|can'?t (look that up|solve t
 
 // The kid shows their own attempt ("I got x = 4, can you check?"): check it and reward the thinking.
 const SYS_SELFCHECK = `A child in a learning app shows their OWN attempt (a solution, an answer, a draft or a plan) and wants it checked.
+- If an EARLIER QUESTION is given, the child's message is their answer to it.
 - If it is a question with a right answer: decide if their answer is correct.
 - correct: true if right, false if wrong, null if there is no single right answer (a draft, an opinion, a plan).
 - feedback (max 45 words, kid-friendly, in the child's language): if correct, praise their reasoning and confirm it in one short check; if wrong, point to the step with the mistake WITHOUT giving the final answer; if null, praise that it is their own work and give ONE specific tip to make it better.
@@ -793,7 +802,7 @@ function offlineSelfCheck(t){
     if (Math.abs(sol - mine) < 1e-9) return { correct:true, feedback:'You solved it yourself, and your reasoning is right! Check: ' + a + ' × ' + mine + ' ' + (b<0?'−':'+') + ' ' + Math.abs(b) + ' = ' + c + ' ✔' };
     return { correct:false, feedback:'Not quite. Put your answer back into the equation and look at each step again. You are close!' };
   }
-  const m = parseArith(s), got = s.match(/(?:=|\bgot\b|\bis\b)\s*(-?\d+(?:\.\d+)?)\s*[.!?]*\s*(?:$|[a-z])/i);
+  const m = parseArith(s), got = s.match(/=\s*(-?\d+(?:\.\d+)?)/) || s.match(/\bgot\s*(-?\d+(?:\.\d+)?)/i) || s.match(/(-?\d+(?:\.\d+)?)\s*[.!?]*\s*$/);
   if (m && got){
     const ok = Math.abs(+got[1] - m.val) < 1e-6;
     return ok ? { correct:true, feedback:'You worked it out yourself, and it is right! ' + m.a + ' ' + m.sym + ' ' + m.b + ' = ' + m.val + ' ✔' }
@@ -801,21 +810,26 @@ function offlineSelfCheck(t){
   }
   return { correct:null, feedback:'You tried it yourself first. That is what counts! 🧠 (In offline mode I can\'t check it. Add the API key in ⚙︎ to have it checked.)' };
 }
-async function selfCheck(text, j){
+async function selfCheck(text, j, prevQ){
+  // A bare answer ("x = 4", "84") is the answer to the question asked just before.
+  const bare = !mathSkill(text) && !!prevQ && !!mathSkill(prevQ) && /^[^a-z]*(x\s*=)?[^a-z]*$/i.test(text.replace(/\b(i got|i think|it'?s|the answer is|answer|so)\b/gi,''));
+  const srcQ = bare ? prevQ : text;
   let c;
-  try { c = S.key ? JSON.parse((await claude(SYS_SELFCHECK, [{role:'user', content:text}], S.model, 300)).match(/\{[\s\S]*\}/)[0]) : offlineSelfCheck(text); }
-  catch(e){ c = offlineSelfCheck(text); }
+  try {
+    if (!S.key) throw 0;
+    c = JSON.parse((await claude(SYS_SELFCHECK, [{role:'user', content: bare ? 'EARLIER QUESTION: ' + prevQ + '\nCHILD: ' + text : text}], S.model, 300)).match(/\{[\s\S]*\}/)[0]);
+  } catch(e){ c = offlineSelfCheck(text); if (c.correct === null && bare) c = offlineSelfCheck(prevQ + ' ' + text); }
   const cat = CATS[j.category] || CATS.other, pts = j.own_idea + j.tried_first + j.critiqued + j.final_decision;
   tasks++; totalPts += pts;
   $('wCat').innerHTML = 'Category: ' + cat.label + ' <small>· you tried first</small>';
   setWhy(j, 'You did the thinking. The AI only checked it.');
   const d = c.correct === true ? LADDER.solo : c.correct === false ? 0 : LADDER.afterHint;
   delta(d, c.correct === true ? '🧠 Solved it yourself' : c.correct === false ? '✏️ You tried' : '✏️ You tried first', { category:j.category, ladder:'self_check', points:pts });
-  if (c.correct !== null && offCheckable(text, j.category)) addOff(text, 'me');
+  if (c.correct !== null && offCheckable(srcQ, j.category)) addOff(srcQ, 'me');
   const msg = (c.correct === true ? '✅ ' : '') + (c.feedback || 'You tried it yourself first. That is what counts!');
   history[mode].push({role:'user', content:text}, {role:'assistant', content:msg});
   addMsg('ai', msg, mode==='partner' ? 'partner' : '');
-  items.push({ mode:'partner', topic:topicOf(text) || ('your own ' + cat.label.replace(/^\S+\s/,'').toLowerCase() + ' work'), text:quotedDraft(text), n:tasks });
+  if (memoWorthy(quotedDraft(text), j.category)) items.push({ mode:'partner', topic:topicOf(text) || ('your own ' + cat.label.replace(/^\S+\s/,'').toLowerCase() + ' work'), text:quotedDraft(text), n:tasks });
   checkCelebrate();
 }
 function checkCelebrate(){
@@ -880,6 +894,7 @@ function startLadder(q, j){
   setWhy(j, 'A question to solve: you try first.');
   tasks++;
   addChip(cat.label + ' · your question · <b>0%</b> (waiting for your choice)');
+  updateHII();
   log.push({ time:new Date().toISOString(), participant:S.pid, mode:mode, message:q, category:j.category, ladder:'ask', ladder_change:0, hii_moving:hii.toFixed(1) });
   const msg = "Do you want a hint or the answer? 💡\n(Or try it yourself first and type your answer. Your brain can do this! 💪)";
   history[mode].push({role:'user', content:q}, {role:'assistant', content:msg.replace(/\n/g,' ')});
@@ -896,6 +911,8 @@ Decide:
 - feedback: one short kid-friendly sentence. If correct, praise how they did it. If wrong, point to the mistake WITHOUT giving the answer.
 Return ONLY JSON: {"is_attempt":true,"correct":false,"wants_answer":false,"wants_hint":false,"feedback":"..."}`;
 function offlineHint(q){
+  const k = mathSkill(q);
+  if (k && k.kind === 'linear') return 'You want x alone. What can you do to BOTH sides to get rid of the ' + Math.abs(k.b) + ' first?';
   const m = parseArith(q);
   if (!m) return "Break the question into small steps. What is the very first thing you need to find out?";
   if (m.op==='*') return (m.a===10 || m.b===10) ? "When you multiply by 10, something special happens: what do you add at the end of the other number?" : "Think of it as " + m.b + " groups of " + m.a + ". Or: " + m.a + " × " + (m.b-1) + ", then add one more " + m.a + ".";
@@ -904,6 +921,11 @@ function offlineHint(q){
   return "How many groups of " + m.b + " fit into " + m.a + "?";
 }
 function offlineAnswer(q){
+  const k = mathSkill(q);
+  if (k && k.kind === 'linear'){
+    const sol = (k.c - k.b) / k.a, mid = k.c - k.b, r = +sol.toFixed(4);
+    return 'x = **' + r + '**.\n' + (k.b >= 0 ? 'Subtract ' + k.b + ' from both sides: ' : 'Add ' + (-k.b) + ' to both sides: ') + k.a + 'x = ' + mid + '. Then divide by ' + k.a + ': x = ' + r + '.';
+  }
   const m = parseArith(q);
   if (!m) return "In offline mode I can't solve this one. Add the API key in ⚙︎ for real answers.";
   return m.a + " " + m.sym + " " + m.b + " = **" + m.val + "**.\n" + (m.op==='*' ? m.b + " groups of " + m.a + " make " + m.val + "." : m.op==='/' ? m.val + " groups of " + m.b + " fit into " + m.a + "." : "Count it step by step and you get " + m.val + ".");
@@ -918,6 +940,13 @@ function offlineCheck(q, t){
   if (WANTS_HINT.test(t) || SAYS_YES.test(t)) return { is_attempt:false, wants_hint:true };
   // A new question or request is not an answer to the open one.
   if (/^\s*(what|how|why|when|where|who|which|can|could|would|will|is|are|do|does|write|tell|decide|make|give|help|solve|explain|translate|plan|choose)\b/i.test(t)) return { is_attempt:false };
+  const kq = mathSkill(q);
+  if (kq && kq.kind === 'linear'){
+    const cm = t.replace(/,/g,'').match(/x\s*=\s*(-?\d+(?:\.\d+)?)/i), n = cm ? +cm[1] : numOf(t);
+    if (n === null || /\?\s*$/.test(t)) return { is_attempt:false };
+    const ok = Math.abs(n - (kq.c - kq.b) / kq.a) < 1e-6;
+    return { is_attempt:true, correct:ok, feedback: ok ? '' : 'Not quite. Put your answer back into the equation and check.' };
+  }
   const m = parseArith(q);
   if (m){
     const n = t.replace(/,/g,'').match(/-?\d+(?:\.\d+)?/g);
@@ -962,6 +991,7 @@ async function tryAttempt(text, typing){
   if (!c || !c.is_attempt) return false;
   typing.remove();
   history[mode].push({role:'user', content:text});
+  if (!ladder.credited){ ladder.credited = true; totalPts += 1; }   // they tried it themselves: 1 human point for this question
   if (c.correct === false){
     delta(0, '✏️ You tried', { ladder:'wrong_try' });
     const msg = (c.feedback || 'Not quite.') + '\nTry again' + (ladder.stage==='asked' ? ', or take a hint.' : '.');
@@ -976,7 +1006,7 @@ async function tryAttempt(text, typing){
   const msg = (c.correct === null ? '' : (solo ? "✅ Correct! Your brain did that, not me. 🧠\n" : "✅ Correct! The hint helped, but YOU solved it. 🧠\n")) + (c.feedback || '');
   history[mode].push({role:'assistant', content:msg});
   addMsg('ai', msg, mode==='partner' ? 'partner' : '');
-  items.push({ mode:'partner', topic:'your answer to "' + ladder.q.slice(0,40) + (ladder.q.length>40?'…':'') + '"', text, n:tasks });
+  if (memoWorthy(text, ladder.catKey)) items.push({ mode:'partner', topic:'your answer to "' + ladder.q.slice(0,40) + (ladder.q.length>40?'…':'') + '"', text, n:tasks });
   closeLadder(); checkCelebrate();
   return true;
 }
@@ -1047,6 +1077,13 @@ function quotedDraft(t){
   // If the human wrote a draft in quotes, the draft itself is the text to remember.
   const m = t.match(/[“"]([^”"]{12,})[”"]/) || t.match(/(?:^|\s)'(.{12,}?)'(?=[\s.,!?]|$)/);
   return m ? m[1] : t;
+}
+// Only real texts are worth remembering: messages, stories, letters, plans. Not numbers, maths answers or generic replies.
+function memoWorthy(t, cat, question){
+  if (!t || aiFailed(t) || (question && mathSkill(question))) return false;
+  const generic = new Set(Object.values(MACHINE_BY_CAT).concat(PARTNER_Q).map(norm));
+  if (generic.has(norm(t)) || cat === 'facts' || mathSkill(t) || /^[\s\d=x+\-*\/().×÷−,%]+$/i.test(t)) return false;
+  return keyWords(t).length >= 8;
 }
 function topicOf(t){ for (const [re,name] of TOPICS) if (re.test(t)) return name; return null; }
 const STOP = new Set('she her his him has had did who how why its are the and you your for with that this from have are was were will just what when then them they their there here into about been but not all can its it\'s our out one two also very much more some than only even back like make made want would could should need does done dont don\'t i\'m i\'ll it\'s let\'s mine yours thank thanks'.split(' '));
@@ -1140,6 +1177,13 @@ $('memoBtn').onclick = startMemoryTest;
    New questions that test the same skill as questions done earlier, prepared and checked BEFORE the AI goes off,
    then answered with no AI at all and checked without AI. The HII does not move during this test. */
 let offPool = [];   // { q, how:'ai'|'me' }  questions with a right answer, and who did the thinking
+// Did the AI really give the answer? With Claude: yes. Offline: only if the reply contains the right result.
+function gaveAnswer(text, r, usedOffline){
+  if (S.key && !usedOffline) return true;
+  const k = mathSkill(text); if (!k) return false;
+  const ans = k.kind === 'linear' ? (k.c - k.b) / k.a : k.val;
+  return (String(r).replace(/,/g,'').match(/-?\d+(?:\.\d+)?/g) || []).some(n => Math.abs(+n - ans) < 1e-6);
+}
 function addOff(q, how){ const k = norm(q); if (!k || offPool.some(p => norm(p.q) === k && p.how === how)) return; offPool.push({ q, how }); }
 function offCheckable(text, cat){ return !!(mathSkill(text) || (S.key && ['homework','learning','facts'].includes(cat))); }
 const offLog = { demonstration:[], research:[] };
@@ -1357,7 +1401,7 @@ function fillSettings(){
   $('sAlpha').value=S.alpha; $('sThresh').value=S.thresh; $('sPid').value=S.pid; $('sOff').value=S.offMode||'demonstration';
   const classic = tasks ? (totalPts/(4*tasks)*100).toFixed(1) : '–';
   $('stats').innerHTML = 'Messages scored: <b>'+tasks+'</b> · Human points: <b>'+totalPts+'</b> / '+(tasks*4)+
-    '<br>Classic HII (points ÷ possible × 100): <b>'+classic+'%</b><br>Live HII (moving): <b>'+hii.toFixed(1)+'%</b>';
+    '<br>Measured involvement (points ÷ possible × 100): <b>'+classic+'%</b><br>Hourglass balance (moving): <b>'+hii.toFixed(1)+'%</b>';
 }
 $('settingsBtn').onclick = () => { fillSettings(); $('settings').classList.add('show'); };
 $('closeBtn').onclick = () => $('settings').classList.remove('show');
@@ -1373,7 +1417,7 @@ $('saveBtn').onclick = () => {
 function resetSession(){
   mode = S.mode==='partner' ? 'partner' : 'machine';
   hii = 100; tasks = 0; totalPts = 0; intervened = false; celebrated = false; canFlip = false; offlineTurn = 0;
-  history = { machine:[], partner:[] }; items = []; ladder = null; introShown = false; firstLadderDone = false; offPool = [];
+  history = { machine:[], partner:[] }; items = []; ladder = null; introShown = false; firstLadderDone = false; offPool = []; lastQ = '';
   msgs.innerHTML=''; fillTop(); setWhy(null,'Ask something to start.'); $('wCat').textContent='Category: –'; updateHeader(); updateHII(); renderChips();
   addMsg('system', mode==='partner' ? 'Thinking Partner session. Think first, then ask.' : 'Ask the AI anything. Watch the sand.');
 }
