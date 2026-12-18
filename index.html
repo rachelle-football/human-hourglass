@@ -28,22 +28,23 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;pa
 .icon-btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:7px 10px;font-size:13px;cursor:pointer}
 .icon-btn:hover{border-color:var(--goldDim)}
 
-main{flex:1;display:grid;grid-template-columns:minmax(300px,42%) 1fr;min-height:0}
+main{flex:1;display:grid;grid-template-columns:minmax(300px,55%) 1fr;min-height:0}
 .glass-panel{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px 16px;border-right:1px solid var(--line);min-height:0;position:relative;
   background:radial-gradient(ellipse at 50% 45%,rgba(232,184,74,.08),transparent 60%)}
-.zone-label{font-size:11px;letter-spacing:.25em;font-weight:700;margin:4px 0}
-.zone-label.top{color:var(--gold2)} .zone-label.bot{color:var(--ai)}
+.zone-label{position:absolute;font-size:.9em;letter-spacing:.25em;font-weight:700;line-height:1.5;pointer-events:none;text-shadow:0 1px 6px rgba(0,0,0,.8)}
+.zone-label.top{color:var(--gold2);right:61%;top:36%;text-align:right}
+.zone-label.bot{color:var(--ai);left:64%;top:72%}
 .glass-box{flex:1;width:100%;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
-.glass-wrap{transition:filter .6s}
-.glass-wrap.flip{animation:flip 1.4s cubic-bezier(.65,0,.35,1)}
-@keyframes flip{0%{transform:rotate(0)}100%{transform:rotate(360deg)}}
-.glass-wrap.danger{filter:drop-shadow(0 0 18px rgba(255,93,93,.45))}
-.glass-wrap.good{filter:drop-shadow(0 0 18px rgba(232,184,74,.35))}
+.glass-wrap{position:relative;transition:box-shadow .6s;border-radius:14px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+.glass-wrap.flip{animation:flip 1.4s ease-in-out}
+@keyframes flip{0%{filter:brightness(1)}30%{filter:brightness(1.7) saturate(1.3);transform:scale(1.02)}100%{filter:brightness(1);transform:scale(1)}}
+.glass-wrap.danger{box-shadow:0 0 0 2px rgba(255,93,93,.55),0 0 34px rgba(255,93,93,.45)}
+.glass-wrap.good{box-shadow:0 0 0 2px rgba(232,184,74,.55),0 0 34px rgba(232,184,74,.4)}
 canvas{display:block}
-.hii{position:absolute;right:6px;top:50%;transform:translateY(-50%);text-align:right;pointer-events:none}
-.hii .num{font-family:"Cormorant Garamond",serif;font-weight:700;font-size:clamp(34px,5vw,64px);color:var(--gold2);line-height:1}
-.hii .cap{font-size:10px;letter-spacing:.2em;color:var(--muted);margin-top:4px}
-.hii .delta{font-size:13px;font-weight:700;margin-top:6px;min-height:16px}
+.hii{position:absolute;left:66.5%;top:27%;text-align:left;pointer-events:none;text-shadow:0 2px 10px rgba(0,0,0,.85)}
+.hii .num{font-family:"Cormorant Garamond",serif;font-weight:700;font-size:3.5em;color:var(--gold2);line-height:1}
+.hii .cap{font-size:.72em;letter-spacing:.2em;color:#cfc9bd;margin-top:.3em;line-height:1.5}
+.hii .delta{font-size:.85em;font-weight:700;margin-top:.35em;min-height:1.2em}
 .why{width:100%;max-width:440px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px;font-size:13px}
 .why h3{margin:0 0 6px;font-size:11px;letter-spacing:.18em;color:var(--muted);font-weight:700}
 .why .row{display:flex;justify-content:space-between;padding:2px 0}
@@ -165,16 +166,17 @@ body.glass-only .glass-panel{border-right:0}
 
 <main>
   <section class="glass-panel">
-    <div class="zone-label top">HUMAN THINKING</div>
     <div class="glass-box" id="glassBox">
-      <div class="glass-wrap" id="glassWrap"><canvas id="glass"></canvas></div>
-      <div class="hii">
-        <div class="num" id="hiiNum">100%</div>
-        <div class="cap">HUMAN INVOLVEMENT</div>
-        <div class="delta" id="hiiDelta"></div>
+      <div class="glass-wrap" id="glassWrap"><canvas id="glass"></canvas>
+        <div class="zone-label top">HUMAN<br>THINKING</div>
+        <div class="zone-label bot">AI<br>DEPENDENCY</div>
+        <div class="hii">
+          <div class="num" id="hiiNum">100%</div>
+          <div class="cap">HUMAN<br>INVOLVEMENT</div>
+          <div class="delta" id="hiiDelta"></div>
+        </div>
       </div>
     </div>
-    <div class="zone-label bot">AI DEPENDENCY</div>
     <div class="why" id="why">
       <h3>WHY THIS SCORE?</h3>
       <div class="cat" id="wCat">Category: –</div>
@@ -279,15 +281,18 @@ let offlineTurn = 0;
 let items = [];   // texts produced in the session, for the memory test
 
 /* ================= HOURGLASS SIMULATION ================= */
-const W = 110, H = 210, CX = W/2;
-const yTop = 7, nY0 = 101, nY1 = 107, yBot = 202, maxHW = 48, neckHW = 2.6;
+// The glass is the real hourglass in scene.jpg. Each sand cell = SC.C pixels of the picture.
+const SC = { IW:1499, IH:1049, X0:616, Y0:226, C:3 };
+// Inner half-width of the glass (in cells) for each row, measured from the picture. -1 = outside the glass.
+const PROF = [-1,36.39,38.06,39.72,41.39,42.29,43.04,43.79,44.54,45.29,46.04,46.71,46.98,47.24,47.51,47.78,48.04,48.31,48.58,48.84,49.11,49.37,49.57,49.77,49.97,49.95,49.89,49.83,49.77,49.71,49.65,49.59,49.53,49.47,49.41,49.35,49.29,49.23,49.17,49.11,49.05,48.96,48.7,48.44,48.18,47.92,47.66,47.4,47.14,46.88,46.62,46.36,46.1,45.84,45.58,45.32,45.06,44.8,44.41,43.89,43.37,42.85,42.33,41.81,41.29,40.77,40.25,39.73,39.21,38.69,38.17,37.65,37.13,36.61,36.09,35.4,34.68,33.96,33.24,32.52,31.8,31.08,30.36,29.64,28.92,28.2,27.48,26.76,26.04,25.32,24.6,23.86,22.99,22.12,21.26,20.39,19.52,18.66,17.79,16.92,16.06,15.17,14.21,13.24,12.27,11.31,10.34,9.37,8.41,7.44,6.47,5.54,4.81,4.08,3.34,2.61,1.97,1.77,1.57,1.37,1.67,2.07,2.47,3.3,4.57,5.83,7.1,8.37,9.38,10.12,10.88,11.62,12.38,13.12,13.88,14.62,15.38,16.12,16.88,17.62,18.38,19.13,19.93,20.73,21.53,22.33,23.13,23.93,24.73,25.53,26.33,27.13,27.93,28.73,29.53,30.33,31.13,31.93,32.66,33.32,33.98,34.64,35.3,35.96,36.62,37.28,37.94,38.6,39.26,39.92,40.58,41.24,41.9,42.56,43.22,43.55,43.81,44.07,44.33,44.59,44.85,45.11,45.37,45.63,45.89,46.15,46.41,46.67,46.93,47.19,47.45,47.67,47.71,47.75,47.79,47.83,47.87,47.91,47.95,47.99,48.03,48.07,48.11,48.15,48.19,48.23,48.27,48.31,48.2,47.94,47.68,47.42,47.16,46.9,46.64,46.38,46.12,45.86,45.6,45.34,45.08,44.82,44.56,44.3,44.04,43.17,42.17,41.17,40.17,39.17,38.17,37.03,35.23,33.43,31.63,29.83,-1,-1];
+const W = 104, H = PROF.length, CX = W/2;
+const nY0 = 116, nY1 = 122, neckHW = 2.6;
+const yTop = PROF.findIndex(h => h >= 0), yBot = PROF.length - 1 - PROF.slice().reverse().findIndex(h => h >= 0);
+const maxHW = Math.max(...PROF);
 function hw(y){
-  if (y < yTop || y > yBot) return -1;
+  if (y < yTop || y > yBot || PROF[y] < 0) return -1;
   if (y >= nY0 && y < nY1) return neckHW;
-  const t = y < nY0 ? (nY0 - 1 - y) / (nY0 - 1 - yTop) : (y - nY1) / (yBot - nY1);
-  const s = t < 0.6 ? Math.pow(Math.sin((t/0.6) * Math.PI/2), 0.85)
-          : t < 0.85 ? 1 : Math.sqrt(1 - Math.pow((t-0.85)/0.15, 2) * 0.35);
-  return neckHW + (maxHW - neckHW) * s;
+  return Math.max(neckHW, PROF[y] - 0.6);
 }
 const mask = new Uint8Array(W*H), grid = new Uint8Array(W*H), stamp = new Uint32Array(W*H);
 let capTop = 0;
@@ -370,62 +375,67 @@ function tick(){
 
 /* ================= RENDER ================= */
 const cv = document.getElementById('glass'), ctx = cv.getContext('2d');
-const off = document.createElement('canvas'); off.width = W; off.height = H;
-const octx = off.getContext('2d'), img = octx.createImageData(W, H);
-const GOLD = [[245,201,90],[232,184,74],[217,164,58],[250,220,130]];
-const AI = [[159,184,208],[134,163,191],[183,205,224],[117,144,173]];
+// Each sand cell is drawn as 3×3 tiny grains with their own brightness, so the sand looks fine, not blocky.
+const G3 = 3;
+const off = document.createElement('canvas'); off.width = W*G3; off.height = H*G3;
+const octx = off.getContext('2d'), img = octx.createImageData(W*G3, H*G3);
+const GRAIN = new Float32Array(W*G3*H*G3);
+for (let i=0; i<GRAIN.length; i++) GRAIN[i] = 0.78 + Math.random()*0.42;
+const GOLD = [[214,140,30],[190,115,18],[236,170,48],[168,96,12]];   // the amber of the real sand in the picture
+const AI = [[150,175,200],[124,150,178],[178,198,217],[104,127,154]];
 const M = 8;
-let scale = 3;
+const scene = new Image(); scene.src = 'scene.jpg';
+const glassLight = new Image(); glassLight.src = 'glass-light.png';
+const GL = { x:600, y:215 };   // where glass-light.png sits on the picture
+let sw = 600, sh = 420;
+// Round-glass shading: sand is brighter in the middle and darker toward the glass walls.
+const SHADE = new Float32Array(W*H);
+for (let y=0; y<H; y++){ const h = hw(y); for (let x=0; x<W; x++){ const r = h > 0 ? Math.min(1, Math.abs(x+0.5-CX)/h) : 1; SHADE[y*W+x] = 1.08 - 0.5*r*r; } }
 function resize(){
-  const box = document.getElementById('glassBox');
-  const bw = box.clientWidth - (window.innerWidth < 860 ? 120 : 150), bh = box.clientHeight - 4;
-  scale = Math.max(1, Math.min(bw / (W + 2*M), bh / (H)));
+  const box = document.getElementById('glassBox'), wrap = document.getElementById('glassWrap');
+  const bw = box.clientWidth, bh = box.clientHeight - 2, r = SC.IW / SC.IH;
+  sw = Math.max(120, Math.min(bw, bh * r)); sh = sw / r;
   const dpr = window.devicePixelRatio || 1;
-  cv.style.width = ((W+2*M)*scale) + 'px'; cv.style.height = (H*scale) + 'px';
-  cv.width = Math.round((W+2*M)*scale*dpr); cv.height = Math.round(H*scale*dpr);
-  ctx.setTransform(scale*dpr, 0, 0, scale*dpr, 0, 0);
+  wrap.style.width = sw + 'px'; wrap.style.height = sh + 'px'; wrap.style.fontSize = (sw / 900 * 16) + 'px';
+  cv.style.width = sw + 'px'; cv.style.height = sh + 'px';
+  cv.width = Math.round(sw * dpr); cv.height = Math.round(sh * dpr);
+  ctx.setTransform(sw / SC.IW * dpr, 0, 0, sh / SC.IH * dpr, 0, 0);
 }
 new ResizeObserver(resize).observe(document.getElementById('glassBox'));
 window.addEventListener('resize', resize);
 function draw(){
-  const d = img.data;
+  const d = img.data, RW = W*G3;
   for (let i=0; i<W*H; i++){
-    const g = grid[i], o = i*4;
-    if (!g){ d[o+3]=0; continue; }
-    const y = (i / W) | 0, c = (y >= nY1 ? AI : GOLD)[g-1];
-    d[o]=c[0]; d[o+1]=c[1]; d[o+2]=c[2]; d[o+3]=255;
+    const g = grid[i], y = (i / W) | 0, x = i - y*W;
+    for (let sy=0; sy<G3; sy++){
+      let p = (y*G3+sy)*RW + x*G3;
+      for (let sx=0; sx<G3; sx++, p++){
+        const o = p*4;
+        if (!g){ d[o+3]=0; continue; }
+        const c = (y >= nY1 ? AI : GOLD)[g-1], s = SHADE[i] * GRAIN[p];
+        d[o]=c[0]*s; d[o+1]=c[1]*s; d[o+2]=c[2]*s; d[o+3]=255;
+      }
+    }
   }
   octx.putImageData(img, 0, 0);
-  ctx.clearRect(0, 0, W+2*M, H);
-  ctx.save(); ctx.translate(M, 0);
-  // glass body
-  ctx.beginPath();
-  for (let y=yTop; y<=yBot; y++) ctx.lineTo(CX - hw(y) - 0.7, y);
-  for (let y=yBot; y>=yTop; y--) ctx.lineTo(CX + hw(y) + 0.7, y);
-  ctx.closePath();
-  ctx.fillStyle = 'rgba(255,255,255,0.035)'; ctx.fill();
+  ctx.clearRect(0, 0, SC.IW, SC.IH);
+  if (scene.complete && scene.naturalWidth) ctx.drawImage(scene, 0, 0, SC.IW, SC.IH);
+  // the sand
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(off, 0, 0, W, H);
-  ctx.lineWidth = 0.7; ctx.strokeStyle = 'rgba(255,255,255,0.32)'; ctx.stroke();
-  // highlight
-  ctx.beginPath();
-  for (let y=yTop+8; y<nY0-30; y++) ctx.lineTo(CX - hw(y)*0.78, y);
-  ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1.4; ctx.stroke();
-  // frame
-  const gr = ctx.createLinearGradient(0, 0, W, 0);
-  gr.addColorStop(0, '#6b4f1d'); gr.addColorStop(.5, '#e8b84a'); gr.addColorStop(1, '#6b4f1d');
-  ctx.fillStyle = gr;
-  const fx = CX - maxHW - 7, fw = (maxHW + 7) * 2;
-  ctx.fillRect(fx, yTop-6, fw, 4.5); ctx.fillRect(fx, yBot+1.5, fw, 4.5);
-  ctx.fillRect(CX - maxHW - 5.2, yTop-2, 1.6, yBot - yTop + 4);
-  ctx.fillRect(CX + maxHW + 3.6, yTop-2, 1.6, yBot - yTop + 4);
-  // flying grains
+  ctx.drawImage(off, SC.X0, SC.Y0, W*SC.C, H*SC.C);
+  ctx.imageSmoothingEnabled = true;
+  // the glass reflections go back on top of the sand
+  if (glassLight.complete && glassLight.naturalWidth){
+    ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = 0.85;
+    ctx.drawImage(glassLight, GL.x, GL.y);
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  }
+  // flying grains (sand going back up)
   if (flying.length){
-    ctx.shadowColor = 'rgba(255,220,130,0.9)'; ctx.shadowBlur = 8; ctx.fillStyle = '#fff1c1';
-    for (const f of flying) ctx.fillRect(f.x-0.6, f.y-0.6, 1.2, 1.2);
+    ctx.shadowColor = 'rgba(255,220,130,0.9)'; ctx.shadowBlur = 10; ctx.fillStyle = '#fff1c1';
+    for (const f of flying) ctx.fillRect(SC.X0 + f.x*SC.C - 2, SC.Y0 + f.y*SC.C - 2, 4, 4);
     ctx.shadowBlur = 0;
   }
-  ctx.restore();
 }
 function loop(){ tick(); draw(); requestAnimationFrame(loop); }
 resize(); requestAnimationFrame(loop);
@@ -796,6 +806,7 @@ const WANTS_ANSWER = /\b(want|need)\s+(the\s+)?(answer|result|solution)\b|\b(giv
 const WANTS_HINT = /\b(hint|hints|clue|tip)\b/i;
 const SAYS_YES = /^\s*(yes|yeah|yep|yup|ok|okay|sure|please|eh|ee|ehh|aywa|ah)\b[^0-9]*$/i;   // "yes" to "hint or answer?" = a hint
 function offlineCheck(q, t){
+  if (t.trim().toLowerCase() === q.trim().toLowerCase()) return { is_attempt:false };
   if (WANTS_ANSWER.test(t) || WANTS_ANSWER_SHORT.test(t)) return { is_attempt:false, wants_answer:true };
   if (WANTS_HINT.test(t) || SAYS_YES.test(t)) return { is_attempt:false, wants_hint:true };
   const m = parseArith(q);
