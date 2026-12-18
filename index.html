@@ -60,6 +60,11 @@ canvas{display:block}
 .msg.ai.partner{border-color:#5a4920}
 .msg .tag{display:block;font-size:10px;letter-spacing:.15em;font-weight:700;color:var(--muted);margin-bottom:4px}
 .msg .nudge{display:block;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);color:var(--gold2);font-style:italic;font-size:14px}
+.ladder-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ladder-btns button{background:transparent;border:1px solid var(--goldDim);color:var(--gold2);border-radius:999px;padding:7px 14px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+.ladder-btns button:hover{background:rgba(232,184,74,.12)}
+.ladder-btns button:disabled{opacity:.35;cursor:default}
+.score-chip.up b{color:var(--green)}
 .msg.system{align-self:center;background:transparent;border:1px dashed var(--line);color:var(--muted);font-size:12px;text-align:center}
 .score-chip{align-self:flex-end;font-size:11px;color:var(--muted);margin-top:-6px}
 .score-chip b{color:var(--gold2)}
@@ -620,8 +625,20 @@ async function send(){
   msgs.appendChild(typing); msgs.scrollTop = msgs.scrollHeight;
 
   const startMode = mode;
+  // Thinking Partner: if a question is open on the help ladder, this message may be the child's own answer.
+  if (startMode==='partner' && ladder){
+    const done = await tryAttempt(text, typing);
+    if (done){ busy = false; $('sendBtn').disabled = false; return; }
+    closeLadder();
+  }
   let j, r, usedOffline = !S.key;
-  if (S.key){
+  if (S.key && startMode==='partner'){
+    try { j = await judge(text); } catch(e){ j = offlineJudge(text); usedOffline = true; console.warn(e); }
+    const pts0 = j.own_idea+j.tried_first+j.critiqued+j.final_decision;
+    if (ladderFits(j, text, pts0)){ typing.remove(); startLadder(text, j); busy = false; $('sendBtn').disabled = false; return; }
+    try { r = await reply(text); } catch(e){ r = offlineReply(text, pts0/4); usedOffline = true; console.warn(e); }
+    if (usedOffline) toast('Connection problem. The <b>offline backup</b> answered this one.', 4000);
+  } else if (S.key){
     const [jr, rr] = await Promise.allSettled([judge(text), reply(text)]);
     if (jr.status==='fulfilled') j = jr.value; else { j = offlineJudge(text); usedOffline = true; console.warn(jr.reason); }
     const sc0 = (j.own_idea+j.tried_first+j.critiqued+j.final_decision)/4;
@@ -630,6 +647,7 @@ async function send(){
   } else {
     await new Promise(res => setTimeout(res, 700));
     j = offlineJudge(text);
+    if (startMode==='partner' && ladderFits(j, text, j.own_idea+j.tried_first+j.critiqued+j.final_decision)){ typing.remove(); startLadder(text, j); busy = false; $('sendBtn').disabled = false; return; }
     r = offlineReply(text, (j.own_idea+j.tried_first+j.critiqued+j.final_decision)/4);
   }
   typing.remove();
@@ -660,8 +678,130 @@ async function send(){
 
   busy = false; $('sendBtn').disabled = false;
   if (S.mode==='story' && mode==='machine' && !intervened && hii < S.thresh){ intervened = true; setTimeout(showIntervention, 1400); }
+  checkCelebrate();
+}
+function checkCelebrate(){
   if (mode==='partner' && hii >= 80 && !celebrated){ celebrated = true; setTimeout(()=>toast('You are back in control. <b>The greatest achievement of my AI is the moment you no longer need it.</b>', 8000), 900);
     setTimeout(offerMemoryTest, 3200); }
+}
+
+/* ================= HELP LADDER (Thinking Partner) =================
+   A question to solve is never answered straight away:
+   ask = −2% · hint = −5% · show the answer = −10% · solved alone = +5% · solved after a hint = +2% */
+const LADDER = { ask:-2, hint:-5, answer:-10, solo:5, afterHint:2 };
+let ladder = null;   // { q, stage:'asked'|'hinted', cat }
+function parseArith(t){
+  const s = ' ' + t.toLowerCase().replace(/×|\btimes\b|\bmultiplied by\b/g,'*').replace(/÷|\bdivided by\b/g,'/').replace(/\bplus\b/g,'+').replace(/\bminus\b/g,'-').replace(/(\d)\s*x\s*(\d)/g,'$1*$2') + ' ';
+  const m = s.match(/(-?\d+(?:\.\d+)?)\s*([*\/+\-])\s*(-?\d+(?:\.\d+)?)/);
+  if (!m) return null;
+  const a = +m[1], op = m[2], b = +m[3];
+  const val = op==='*' ? a*b : op==='/' ? (b ? a/b : NaN) : op==='+' ? a+b : a-b;
+  if (!isFinite(val)) return null;
+  return { a, op, b, val:Math.round(val*1000)/1000, sym:{'*':'×','/':'÷','+':'+','-':'−'}[op] };
+}
+function ladderFits(j, text, pts){
+  if (pts >= 2) return false;   // they already brought their own thinking
+  return j.category==='homework' || j.category==='learning' || !!parseArith(text);
+}
+function delta(d, label, extra){
+  const b = hii; hii = Math.max(0, Math.min(100, hii + d));
+  updateHII(hii - b);
+  const el = document.createElement('div'); el.className = 'score-chip' + (d > 0 ? ' up' : '');
+  el.innerHTML = label + ' · <b>' + (d > 0 ? '+' : '') + d + '%</b>'; msgs.appendChild(el); msgs.scrollTop = msgs.scrollHeight;
+  log.push(Object.assign({ time:new Date().toISOString(), participant:S.pid, mode:'partner', message:label, ladder_change:d, hii_moving:hii.toFixed(1) }, extra||{}));
+}
+function ladderButtons(el){
+  const box = document.createElement('div'); box.className = 'ladder-btns';
+  if (ladder.stage === 'asked'){ const h = document.createElement('button'); h.textContent = '💡 Give me a hint (' + LADDER.hint + '%)'; h.onclick = () => ladderHint(box); box.appendChild(h); }
+  const a = document.createElement('button'); a.textContent = '🔓 Show me the answer (' + LADDER.answer + '%)'; a.onclick = () => ladderAnswer(box); box.appendChild(a);
+  el.appendChild(box); msgs.scrollTop = msgs.scrollHeight;
+}
+function disableLadderButtons(){ document.querySelectorAll('.ladder-btns button').forEach(b => b.disabled = true); }
+function closeLadder(){ ladder = null; disableLadderButtons(); }
+function startLadder(q, j){
+  const cat = CATS[j.category] || CATS.other;
+  ladder = { q, stage:'asked', cat };
+  $('wCat').innerHTML = 'Category: ' + cat.label + ' <small>· help ladder</small>';
+  setWhy(j, 'A question to solve: you try first.');
+  tasks++;
+  delta(LADDER.ask, cat.label + ' · you asked', { category:j.category, ladder:'ask' });
+  const msg = "Your brain can do this one! 💪\nTry first and type your answer.\nStuck? Ask me for a hint.";
+  history.partner.push({role:'user', content:q}, {role:'assistant', content:msg.replace(/\n/g,' ')});
+  ladderButtons(addMsg('ai', msg, 'partner'));
+}
+const SYS_HINT = `A child asked a question in a learning app. Give ONE short hint (max 30 words) that moves them one step closer. NEVER state the final answer or the result. Kid-friendly. Reply in the child's language.`;
+const SYS_ANSWER = `A child asked a question in a learning app and wants the answer now. Give the correct answer first, then show in at most 3 short steps how to get it. Max 70 words. Kid-friendly. Reply in the child's language.`;
+const SYS_CHECK = `A child in a learning app was asked to solve QUESTION by themselves and then sent MESSAGE.
+Decide:
+- is_attempt: true if MESSAGE is the child's own answer or attempt at QUESTION (even if wrong); false if it is a new question, a request, or unrelated.
+- correct: true if the attempt is right (or essentially right).
+- feedback: one short kid-friendly sentence. If correct, praise how they did it. If wrong, point to the mistake WITHOUT giving the answer.
+Return ONLY JSON: {"is_attempt":true,"correct":false,"feedback":"..."}`;
+function offlineHint(q){
+  const m = parseArith(q);
+  if (!m) return "Break the question into small steps. What is the very first thing you need to find out?";
+  if (m.op==='*') return (m.a===10 || m.b===10) ? "When you multiply by 10, something special happens: what do you add at the end of the other number?" : "Think of it as " + m.b + " groups of " + m.a + ". Or: " + m.a + " × " + (m.b-1) + ", then add one more " + m.a + ".";
+  if (m.op==='+') return "Start at " + m.a + " and count up " + m.b + ". Or add the tens first, then the ones.";
+  if (m.op==='-') return "Start at " + m.a + " and count back " + m.b + ".";
+  return "How many groups of " + m.b + " fit into " + m.a + "?";
+}
+function offlineAnswer(q){
+  const m = parseArith(q);
+  if (!m) return "In offline mode I can't solve this one. Add the API key in ⚙︎ for real answers.";
+  return m.a + " " + m.sym + " " + m.b + " = **" + m.val + "**.\n" + (m.op==='*' ? m.b + " groups of " + m.a + " make " + m.val + "." : m.op==='/' ? m.val + " groups of " + m.b + " fit into " + m.a + "." : "Count it step by step and you get " + m.val + ".");
+}
+function offlineCheck(q, t){
+  const m = parseArith(q);
+  if (m){
+    const n = t.replace(/,/g,'').match(/-?\d+(?:\.\d+)?/g);
+    if (!n || t.trim().endsWith('?')) return { is_attempt:false };
+    const ok = n.some(x => Math.abs(+x - m.val) < 1e-6);
+    return { is_attempt:true, correct:ok, feedback: ok ? "" : "Not quite. Check your steps again." };
+  }
+  if (t.length > 160 || /\?\s*$/.test(t)) return { is_attempt:false };
+  return { is_attempt:true, correct:null, feedback:"I can't check this offline, but you tried first. That's what counts!" };
+}
+async function ladderAsk(sys, content){ return claude(sys, [{role:'user', content}], S.model, 300); }
+async function ladderHint(box){
+  if (!ladder || busy) return; busy = true; disableLadderButtons();
+  let h; try { h = S.key ? await ladderAsk(SYS_HINT, ladder.q) : offlineHint(ladder.q); } catch(e){ h = offlineHint(ladder.q); }
+  ladder.stage = 'hinted';
+  delta(LADDER.hint, '💡 Hint', { ladder:'hint' });
+  history.partner.push({role:'user', content:'(asked for a hint)'}, {role:'assistant', content:h});
+  ladderButtons(addMsg('ai', '💡 ' + h + '\n\nNow try again and type your answer!', 'partner'));
+  busy = false;
+}
+async function ladderAnswer(box){
+  if (!ladder || busy) return; busy = true; disableLadderButtons();
+  let a; try { a = S.key ? await ladderAsk(SYS_ANSWER, ladder.q) : offlineAnswer(ladder.q); } catch(e){ a = offlineAnswer(ladder.q); }
+  delta(LADDER.answer, '🔓 Answer shown', { ladder:'answer' });
+  history.partner.push({role:'user', content:'(asked for the answer)'}, {role:'assistant', content:a});
+  addMsg('ai', a, 'partner');
+  ladder = null; busy = false; checkCelebrate();
+}
+async function tryAttempt(text, typing){
+  let c;
+  try { c = S.key ? JSON.parse((await ladderAsk(SYS_CHECK, 'QUESTION: ' + ladder.q + '\nMESSAGE: ' + text)).match(/\{[\s\S]*\}/)[0]) : offlineCheck(ladder.q, text); }
+  catch(e){ c = offlineCheck(ladder.q, text); }
+  if (!c || !c.is_attempt) return false;
+  typing.remove();
+  history.partner.push({role:'user', content:text});
+  if (c.correct === false){
+    delta(0, '✏️ You tried', { ladder:'wrong_try' });
+    const msg = (c.feedback || 'Not quite.') + '\nTry again' + (ladder.stage==='asked' ? ', or take a hint.' : '.');
+    history.partner.push({role:'assistant', content:msg});
+    ladderButtons(addMsg('ai', msg, 'partner'));
+    return true;
+  }
+  const solo = ladder.stage === 'asked';
+  const d = c.correct === null ? LADDER.afterHint : (solo ? LADDER.solo : LADDER.afterHint);
+  delta(d, c.correct === null ? '✏️ You tried first' : (solo ? '🧠 Solved it yourself' : '🧠 Solved it after a hint'), { ladder: c.correct === null ? 'tried_unchecked' : (solo ? 'solved_alone' : 'solved_after_hint') });
+  const msg = (c.correct === null ? '' : (solo ? "✅ Correct! Your brain did that, not me. 🧠\n" : "✅ Correct! The hint helped, but YOU solved it. 🧠\n")) + (c.feedback || '');
+  history.partner.push({role:'assistant', content:msg});
+  addMsg('ai', msg, 'partner');
+  items.push({ mode:'partner', topic:'your answer to "' + ladder.q.slice(0,40) + (ladder.q.length>40?'…':'') + '"', text, n:tasks });
+  closeLadder(); checkCelebrate();
+  return true;
 }
 
 /* ================= INTERVENTION + FLIP ================= */
@@ -838,7 +978,7 @@ $('saveBtn').onclick = () => {
 function resetSession(){
   mode = S.mode==='partner' ? 'partner' : 'machine';
   hii = 100; tasks = 0; totalPts = 0; intervened = false; celebrated = false; canFlip = false; offlineTurn = 0;
-  history = { machine:[], partner:[] }; items = [];
+  history = { machine:[], partner:[] }; items = []; ladder = null;
   msgs.innerHTML=''; fillTop(); setWhy(null,'Ask something to start.'); $('wCat').textContent='Category: –'; updateHeader(); updateHII(); renderChips();
   addMsg('system', mode==='partner' ? 'Thinking Partner session. Think first, then ask.' : 'Ask the AI anything. Watch the sand.');
 }
