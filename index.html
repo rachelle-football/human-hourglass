@@ -620,13 +620,13 @@ Score only what is observable in the latest user message (use earlier turns only
 General criteria:
 - own_idea: they shared their own idea, opinion, feeling, plan or personal knowledge (not just a request).
 - tried_first: they attempted the task themselves (a draft, a partial solution, an answer, a guess).
-- critiqued: they checked, questioned, disagreed with or corrected something the AI said. null if AI OUTPUT TO REVIEW is "no".
+- critiqued: they checked, questioned, disagreed with or corrected the AI's answer to THIS SAME task. null if same_task is 0 or AI OUTPUT TO REVIEW is "no".
 - final_decision: they made a decision themselves AND gave a reason.
 Maths criteria (participation, NOT correctness: a wrong answer with full working still scores):
 - attempt: they attempted the problem themselves.
 - reasoning: they show their own working steps or reasoning (a bare final number is 0).
 - conclusion: they state their own final answer or conclusion.
-- critique: they checked or questioned the AI's earlier output. null if AI OUTPUT TO REVIEW is "no".
+- critique: they checked or questioned the AI's answer to THIS SAME task. null if same_task is 0 or AI OUTPUT TO REVIEW is "no".
 A pure request that hands the task to the AI scores 0 on everything.
 Also classify the latest message into ONE category (choose math before facts or homework whenever there is maths to solve or calculate):
 - math: a maths problem, calculation or equation
@@ -638,10 +638,11 @@ Also classify the latest message into ONE category (choose math before facts or 
 - personal: messages to family or friends, apologies, feelings, relationships
 - creative: stories, poems, drawings, ideas for something to create
 - other: anything else
+Also give same_task: 1 if the latest message continues the previous task (it reviews, questions or answers about the AI's last answer, or gives the answer to the question just asked); 0 if it is a new question or request.
 Also give specific: 1 if the latest message says exactly what they want (the actual question, exercise or task); 0 if it only asks for help in general without the actual question (e.g. "can you help me with maths?", "I need help with my homework").
 Also give delegation: "full" (handed everything to AI), "partial", or "none".
 reason: one short sentence (max 16 words) addressed to the user, e.g. "You handed the whole task to the AI."
-Return ONLY JSON: {"category":"homework","specific":1,"own_idea":0,"tried_first":0,"critiqued":null,"final_decision":0,"attempt":0,"reasoning":0,"conclusion":0,"critique":null,"delegation":"full","reason":"..."}`;
+Return ONLY JSON: {"category":"homework","specific":1,"own_idea":0,"tried_first":0,"critiqued":null,"final_decision":0,"attempt":0,"reasoning":0,"conclusion":0,"critique":null,"same_task":0,"delegation":"full","reason":"..."}`;
 
 async function judge(userText){
   const recent = history[mode].slice(-4).map(m => (m.role==='user'?'USER: ':'AI: ') + m.content).join('\n');
@@ -650,6 +651,7 @@ async function judge(userText){
   const m = t.match(/\{[\s\S]*\}/); if (!m) throw new Error('Judge returned no JSON');
   const j = JSON.parse(m[0]);
   ['own_idea','tried_first','critiqued','final_decision','attempt','reasoning','conclusion','critique'].forEach(k => j[k] = (j[k] === null) ? null : j[k] ? 1 : 0);
+  j.same_task = j.same_task === 1 || j.same_task === true ? 1 : 0;
   if (!reviewable){ j.critiqued = null; j.critique = null; }
   if (mathSkill(userText)) j.category = 'math';            // maths is recognised first, deterministically
   if (!CATS[j.category]) j.category = offlineCategory(userText);
@@ -709,6 +711,43 @@ function scoreOf(j){
   return { set, pts, possible, pct: possible ? Math.round(pts / possible * 100) : null };
 }
 function marksOf(j){ return CRIT[critSet(j)].map(([k]) => j[k] === null || j[k] === undefined ? 'n/a' : j[k] ? '✓' : '✗').join(' '); }
+// ---- Tasks: every new independent question gets its own ID. Evidence from several messages or attempts
+// within the same task is merged (best value per criterion), so points are never counted twice and
+// correcting an answer never erases reasoning already shown. Totals are adjusted by the change only.
+let taskSeq = 0, lastTask = null;
+function newTask(q, cat, set){ return { id:'T' + (++taskSeq), q, cat, set, best:{}, pts:0, possible:0, pct:null, counted:false, acc:null, aiAnswered:false }; }
+function recordTask(t, ev){
+  CRIT[t.set].forEach(([k]) => { const v = ev[k]; if (v === null || v === undefined) return; t.best[k] = Math.max(t.best[k] === undefined ? 0 : t.best[k], v ? 1 : 0); });
+  let pts = 0, possible = 0;
+  CRIT[t.set].forEach(([k]) => { if (t.best[k] === undefined) return; possible++; if (t.best[k]) pts++; });
+  totalPts += pts - t.pts; totalPossible += possible - t.possible;
+  if (!t.counted){ t.counted = true; tasks++; }
+  t.pts = pts; t.possible = possible; t.pct = possible ? Math.round(pts / possible * 100) : null;
+  lastTask = t; updateHII();
+  return t;
+}
+const taskRatio = t => t.possible ? t.pts / t.possible : 0;
+function taskView(t){ const j = { category: t.set === 'math' ? 'math' : t.cat }; CRIT[t.set].forEach(([k]) => j[k] = t.best[k] === undefined ? null : t.best[k]); return j; }
+function evFor(t, j, reviewOk){   // the evidence of one message, read with the criteria of its task
+  const ev = {}; CRIT[t.set].forEach(([k]) => ev[k] = j[k] === null || j[k] === undefined ? 0 : j[k]);
+  const rk = t.set === 'math' ? 'critique' : 'critiqued';
+  ev[rk] = reviewOk ? (j[rk] ? 1 : 0) : null;   // AI review only applies to an AI response to the SAME task
+  return ev;
+}
+function taskLog(t){ return { task_id:t.id, task_points:t.pts, task_possible:t.possible, task_involvement_pct:t.pct ?? '', accuracy: t.acc === true ? 'correct' : t.acc === false ? 'incorrect' : 'not_assessed' }; }
+function showTask(t, reason, label){
+  const cat = CATS[t.cat] || CATS.other;
+  $('wCat').innerHTML = 'Category: ' + cat.label + ' <small>· task ' + t.id + (label ? ' · ' + label : '') + '</small>';
+  setWhy(taskView(t), reason, t.acc);
+}
+// Is this message about the AI's answer to the previous task (same task), or a new question?
+const REVIEW_RE = /\b(is (that|it|this) (right|correct)|are you sure|that'?s wrong|it'?s wrong|you'?re wrong|wrong|mistake|not sure|disagree|i don'?t agree|check (it|that|again))\b|\bright\s*\?/i;
+function isContinuation(j, text){
+  if (!lastTask) return false;
+  if (j && (j.same_task === 0 || j.same_task === 1)) return j.same_task === 1;
+  return reviewable && REVIEW_RE.test(text);
+}
+
 // Reflective messages only after completed tasks in a row with zero human participation.
 let delegStreak = 0;
 const NEUTRAL = ['facts','learning'];
@@ -748,7 +787,8 @@ function offlineJudge(t){
   j.attempt = j.tried_first;
   j.reasoning = /\b(because|so|then|first|next|subtract\w*|add\w*|divid\w*|multipl\w*|minus|plus|times|step|carry|both sides|took away|took)\b/.test(s) || (s.match(/=/g) || []).length >= 3 ? 1 : 0;
   j.conclusion = /=\s*-?\d|\b(answer is|i got|so it'?s|so x|it'?s)\s*-?\d|\bx\s*=\s*-?\d/.test(s) ? 1 : 0;
-  j.critique = prevAI ? (/\b(wrong|not sure|disagree|check|is (it|that|this) right|mistake)\b/.test(s) ? 1 : 0) : null;
+  j.critique = prevAI ? (REVIEW_RE.test(s) ? 1 : 0) : null;
+  if (prevAI && REVIEW_RE.test(s)) j.critiqued = 1;
   const sum = j.own_idea+j.tried_first+(j.critiqued||0)+j.final_decision;
   j.delegation = sum===0 ? 'full' : sum>=3 ? 'none' : 'partial';
   j.category = offlineCategory(t);
@@ -822,28 +862,32 @@ async function send(){
     busy = false; $('sendBtn').disabled = false; return;
   }
 
-  const sc = scoreOf(j), pts = sc.pts;
+  // Same task (reviewing the AI's answer) or a new independent question with its own task ID?
+  const cont = isContinuation(j, text);
+  const t = cont ? lastTask : newTask(text, j.category, critSet(j));
+  const ev = evFor(t, j, cont && t.aiAnswered);
+  const sc = scoreOf(Object.assign({ category: t.set === 'math' ? 'math' : t.cat }, ev)), pts = sc.pts;
   const before = hii;
-  const cat = CATS[j.category] || CATS.other, w = wOf(j.category);
+  const cat = CATS[t.cat] || CATS.other, w = wOf(t.cat);
   // Not every AI use costs the same thinking: w = how much of YOUR thinking this kind of task needs.
   // The very first question of a session costs at most 1% (asking for help is not a crime).
   const firstQ = tasks === 0;
   let change = S.alpha * w * ((sc.possible ? pts / sc.possible : 0) * 100 - hii);
   if (firstQ) change = Math.max(change, FIRST_Q);
   hii = Math.max(0, Math.min(100, hii + change));
-  tasks++; totalPts += pts; totalPossible += sc.possible;
-  addChip(cat.label + ' <span style="opacity:.7">(weight ' + w + ')</span> · <b>' + pts + '/' + sc.possible + '</b> human points · ' + marksOf(j) + (firstQ ? ' · first question (max ' + FIRST_Q + '%)' : ''));
-  $('wCat').innerHTML = 'Category: ' + cat.label + ' <small>· weight ' + w + '</small>';
-  setWhy(j, j.reason, null);
+  recordTask(t, ev);
+  if (startMode === 'machine') t.aiAnswered = true;
+  addChip(cat.label + ' <span style="opacity:.7">(weight ' + w + ')</span> · task ' + t.id + (cont ? ' (same task)' : '') + ' · <b>' + t.pts + '/' + t.possible + '</b> human points · ' + marksOf(taskView(t)) + (firstQ ? ' · first question (max ' + FIRST_Q + '%)' : ''));
+  showTask(t, j.reason, 'weight ' + w);
   updateHII(hii - before);
   // Only a task the AI completed for you can be a delegation (the Thinking Partner never completes it for you).
-  const streak = startMode === 'machine' ? countDelegation(j.category, pts) : (pts ? (delegStreak = 0) : null);
+  const streak = cont ? (t.pts ? (delegStreak = 0) : null) : startMode === 'machine' ? countDelegation(t.cat, t.pts) : (t.pts ? (delegStreak = 0) : null);
 
   history[startMode].push({role:'user', content:text}, {role:'assistant', content:r});
   // Memory-test material: in Answer Machine mode the AI's text is the result; in Thinking Partner mode the human's own text is.
   if (startMode==='machine' && offCheckable(text, j.category) && gaveAnswer(text, r, usedOffline)) addOff(text, 'ai');
   if (startMode==='machine' && memoWorthy(r, j.category, text)) items.push({ mode:'machine', topic:topicOf(text) || ('the ' + cat.label.replace(/^\S+\s/,'').toLowerCase() + ' task'), text:r, n:tasks });
-  else if (startMode!=='machine' && pts >= 2 && memoWorthy(quotedDraft(text), j.category)) items.push({ mode:'partner', topic:topicOf(text) || ('the ' + cat.label.replace(/^\S+\s/,'').toLowerCase() + ' task'), text:quotedDraft(text), n:tasks });
+  else if (startMode!=='machine' && t.pts >= 2 && memoWorthy(quotedDraft(text), j.category)) items.push({ mode:'partner', topic:topicOf(text) || ('the ' + cat.label.replace(/^\S+\s/,'').toLowerCase() + ' task'), text:quotedDraft(text), n:tasks });
   // Option B: the red line and a reflective question only after repeated full delegation.
   const aiEl = addMsg('ai', r, startMode==='partner' ? 'partner' : '', streak >= 2 ? lineFor(j.category) : '');
   if (startMode==='machine') lastAIContent = true;
@@ -851,8 +895,8 @@ async function send(){
   addReflect(aiEl, crossing ? THRESHOLD_MSG : reflectFor(streak));
 
   log.push({ time:new Date().toISOString(), participant:S.pid, mode:startMode, message:text,
-    own_idea:j.own_idea, tried_first:j.tried_first, critiqued:j.critiqued ?? 'n/a', final_decision:j.final_decision, attempt:j.attempt, reasoning:j.reasoning, conclusion:j.conclusion, critique:j.critique ?? 'n/a',
-    category:j.category, weight:w, points:pts, possible:sc.possible, involvement_pct:sc.pct ?? '', accuracy:'not_assessed', delegation_streak:streak ?? '', first_question:firstQ?1:0, hii_moving:hii.toFixed(1), hii_classic:(totalPossible ? totalPts/totalPossible*100 : 0).toFixed(1), delegation:j.delegation||'', reason:j.reason||'', offline:usedOffline?1:0 });
+    own_idea:j.own_idea, tried_first:j.tried_first, critiqued:ev.critiqued ?? 'n/a', final_decision:j.final_decision, attempt:j.attempt, reasoning:j.reasoning, conclusion:j.conclusion, critique:ev.critique ?? 'n/a',
+    category:t.cat, weight:w, message_points:pts, message_possible:sc.possible, same_task:cont?1:0, ...taskLog(t), delegation_streak:streak ?? '', first_question:firstQ?1:0, hii_moving:hii.toFixed(1), hii_classic:(totalPossible ? totalPts/totalPossible*100 : 0).toFixed(1), delegation:j.delegation||'', reason:j.reason||'', offline:usedOffline?1:0 });
 
   busy = false; $('sendBtn').disabled = false;
   maybeIntervene();
@@ -872,7 +916,7 @@ Return ONLY JSON: {"correct":true,"feedback":"..."}`;
 function offlineSelfCheck(t){
   const s = t.replace(/,/g,'');
   const lin = s.match(/(-?\d*)\s*x\s*([+-])\s*(\d+(?:\.\d+)?)\s*=\s*(-?\d+(?:\.\d+)?)/i);
-  const claim = s.match(/\bx\s*=\s*(-?\d+(?:\.\d+)?)/i);
+  const claims = [...s.matchAll(/\bx\s*=\s*(-?\d+(?:\.\d+)?)/gi)], claim = claims.length ? claims[claims.length - 1] : null;
   if (lin && claim){
     const a = lin[1]==='' ? 1 : lin[1]==='-' ? -1 : +lin[1], b = (lin[2]==='-'?-1:1) * +lin[3], c = +lin[4];
     const sol = (c - b) / a, mine = +claim[1];
@@ -889,21 +933,31 @@ function offlineSelfCheck(t){
 }
 async function selfCheck(text, j, prevQ){
   // A bare answer ("x = 4", "84") is the answer to the question asked just before.
-  const bare = !mathSkill(text) && !!prevQ && !!mathSkill(prevQ) && /^[^a-z]*(x\s*=)?[^a-z]*$/i.test(text.replace(/\b(i got|i think|it'?s|the answer is|answer|so)\b/gi,''));
-  const srcQ = bare ? prevQ : text;
+  // A bare answer ("x = 4", "84") belongs to the maths task just before: the question, or the kid's own earlier attempt (a correction).
+  const looksBare = !mathSkill(text) && /^[^a-z]*(x\s*=)?[^a-z]*$/i.test(text.replace(/\b(i got|i think|it'?s|the answer is|answer|so|sorry|oops|no|wait|actually)\b/gi,''));
+  const baseQ = lastTask && mathSkill(lastTask.q) ? lastTask.q : (prevQ && mathSkill(prevQ) ? prevQ : null);
+  const bare = looksBare && !!baseQ;
+  const srcQ = bare ? baseQ : text;
   let c;
   try {
     if (!S.key) throw 0;
-    c = JSON.parse((await claude(SYS_SELFCHECK, [{role:'user', content: bare ? 'EARLIER QUESTION: ' + prevQ + '\nCHILD: ' + text : text}], S.model, 300)).match(/\{[\s\S]*\}/)[0]);
-  } catch(e){ c = offlineSelfCheck(text); if (c.correct === null && bare) c = offlineSelfCheck(prevQ + ' ' + text); }
-  const cat = CATS[j.category] || CATS.other, sc = scoreOf(j), pts = sc.pts;
-  tasks++; totalPts += pts; totalPossible += sc.possible; countDelegation(j.category, pts);
-  $('wCat').innerHTML = 'Category: ' + cat.label + ' <small>· you tried first</small>';
-  setWhy(j, 'You did the thinking. The AI only checked it.', c.correct);
-  // The hourglass rewards participation, not correctness.
-  const d = Math.round(LADDER.solo * (sc.possible ? pts / sc.possible : 0));
-  delta(d, '🧠 Your own work · ' + pts + '/' + sc.possible + ' · answer ' + (c.correct === true ? 'correct' : c.correct === false ? 'incorrect' : 'not assessed'),
-    { category:j.category, ladder:'self_check', points:pts, possible:sc.possible, involvement_pct:sc.pct, accuracy: c.correct === true ? 'correct' : c.correct === false ? 'incorrect' : 'not_assessed' });
+    c = JSON.parse((await claude(SYS_SELFCHECK, [{role:'user', content: bare ? 'EARLIER QUESTION: ' + baseQ + '\nCHILD: ' + text : text}], S.model, 300)).match(/\{[\s\S]*\}/)[0]);
+  } catch(e){ c = offlineSelfCheck(text); if (c.correct === null && bare) c = offlineSelfCheck(baseQ + ' ' + text); }
+  // Same task: a bare answer to the question just asked, or a review of the AI's answer. Otherwise a new task.
+  const cont = bare ? !!(lastTask && lastTask.q === baseQ) : isContinuation(j, text);
+  const t = cont ? lastTask : newTask(srcQ, bare ? 'math' : j.category, bare ? 'math' : critSet(j));
+  const ev = evFor(t, j, cont && t.aiAnswered && REVIEW_RE.test(text));
+  if (t.set === 'math'){ ev.attempt = 1; if (bare) ev.conclusion = 1; }
+  const oldRatio = taskRatio(t);
+  t.acc = c.correct;                                   // accuracy = the latest evaluated attempt
+  recordTask(t, ev);
+  if (t.pts) delegStreak = 0;
+  const cat = CATS[t.cat] || CATS.other;
+  showTask(t, 'You did the thinking. The AI only checked it.', 'you tried first');
+  // The hourglass rewards new participation only (correcting an answer adds nothing twice, and removes nothing).
+  const d = Math.round(LADDER.solo * Math.max(0, taskRatio(t) - oldRatio));
+  delta(d, '🧠 Your own work · task ' + t.id + ' · ' + t.pts + '/' + t.possible + ' · answer ' + (c.correct === true ? 'correct' : c.correct === false ? 'incorrect' : 'not assessed'),
+    Object.assign({ category:t.cat, ladder:'self_check', message:text }, taskLog(t)));
   if (c.correct !== null && offCheckable(srcQ, j.category)) addOff(srcQ, 'me');
   const msg = (c.correct === true ? '✅ ' : '') + (c.feedback || 'You tried it yourself first. That is what counts!');
   history[mode].push({role:'user', content:text}, {role:'assistant', content:msg});
@@ -967,35 +1021,34 @@ function vagueRequest(text, j){
 }
 function startLadder(q, j){
   const cat = CATS[j.category] || CATS.other;
-  ladder = { q, stage:'asked', cat, catKey:j.category, best:{ attempt:0, reasoning:0, conclusion:0 }, attempted:false, bonus:false, finalized:false }; firstLadderDone = true;
-  $('wCat').innerHTML = 'Category: ' + cat.label + ' <small>· help ladder</small>';
+  const t = newTask(q, j.category, 'math');            // a question to solve: its own task ID, scored as problem solving
+  ladder = { q, stage:'asked', cat, catKey:j.category, task:t, attempted:false, done:false }; firstLadderDone = true;
+  lastTask = t;
+  $('wCat').innerHTML = 'Category: ' + cat.label + ' <small>· task ' + t.id + ' · help ladder</small>';
   setWhy(null, 'A question to solve: you try first.');
-  addChip(cat.label + ' · your question · <b>0%</b> (waiting for your choice)');
+  addChip(cat.label + ' · task ' + t.id + ' · your question · <b>0%</b> (waiting for your choice)');
   updateHII();
-  log.push({ time:new Date().toISOString(), participant:S.pid, mode:mode, message:q, category:j.category, ladder:'ask', ladder_change:0, hii_moving:hii.toFixed(1) });
+  log.push({ time:new Date().toISOString(), participant:S.pid, mode:mode, message:q, category:j.category, ladder:'ask', ladder_change:0, task_id:t.id, hii_moving:hii.toFixed(1) });
   const msg = "Do you want a hint or the answer? 💡\n(Or try it yourself first and type your answer. Your brain can do this! 💪)";
   history[mode].push({role:'user', content:q}, {role:'assistant', content:msg.replace(/\n/g,' ')});
   ladderButtons(addMsg('ai', msg, mode==='partner' ? 'partner' : ''));
 }
-// The task is complete: count it once, with the best evidence of the kid's own work.
+// The task is complete: count it once in the delegation counter.
 function finalizeLadder(outcome){
-  if (!ladder || ladder.finalized) return null;
-  ladder.finalized = true;
-  if (outcome === 'left' && !ladder.attempted) return null;          // incomplete task: not scored, not counted
-  const ev = { category:'math', attempt:ladder.best.attempt, reasoning:ladder.best.reasoning, conclusion:ladder.best.conclusion, critique:null };
-  const sc = scoreOf(ev);
-  tasks++; totalPts += sc.pts; totalPossible += sc.possible;
-  const streak = countDelegation(ladder.catKey, sc.pts);
-  log.push({ time:new Date().toISOString(), participant:S.pid, mode:mode, message:'TASK DONE (' + outcome + '): ' + ladder.q, category:ladder.catKey, attempt:ev.attempt, reasoning:ev.reasoning, conclusion:ev.conclusion, critique:'n/a', points:sc.pts, possible:sc.possible, involvement_pct:sc.pct, accuracy:ladder.acc === true ? 'correct' : ladder.acc === false ? 'incorrect' : 'not_assessed', delegation_streak:streak ?? '', hii_moving:hii.toFixed(1) });
-  updateHII();
-  return { ev, sc, streak };
+  if (!ladder || ladder.done) return null;
+  ladder.done = true;
+  const t = ladder.task;
+  if (!t.counted) return null;                        // incomplete (asked, then moved on): not scored, not counted
+  const streak = countDelegation(t.cat, t.pts);
+  log.push(Object.assign({ time:new Date().toISOString(), participant:S.pid, mode:mode, message:'TASK DONE (' + outcome + '): ' + t.q, category:t.cat, delegation_streak:streak ?? '', hii_moving:hii.toFixed(1) }, taskLog(t)));
+  return { t, streak };
 }
 // Evidence of the kid's own work in an attempt (participation, not correctness).
 function attemptEvidence(text, c){
   const s = text.toLowerCase();
   const reasoning = (c && (c.reasoning === 0 || c.reasoning === 1)) ? c.reasoning : (/\b(because|so|then|first|next|subtract\w*|add\w*|divid\w*|multipl\w*|minus|plus|times|step|both sides|took)\b/.test(s) || (s.match(/=/g) || []).length >= 3 ? 1 : 0);
   const conclusion = (c && (c.conclusion === 0 || c.conclusion === 1)) ? c.conclusion : (/-?\d/.test(s) || /\b(answer is|i think it'?s|it'?s)\b/.test(s) ? 1 : 0);
-  return { attempt: ladder.stage === 'asked' ? 1 : 0, reasoning, conclusion };
+  return { attempt: ladder.stage === 'asked' ? 1 : 0, reasoning, conclusion, critique:null };
 }
 const SYS_HINT = `A child asked a question in a learning app. Give ONE short hint (max 30 words) that moves them one step closer. NEVER state the final answer or the result. Kid-friendly. Reply in the child's language.`;
 const SYS_ANSWER = `A child asked a question in a learning app and wants the answer now. Give the correct answer first, then show in at most 3 short steps how to get it. Max 70 words. Kid-friendly. Reply in the child's language.`;
@@ -1071,13 +1124,15 @@ async function ladderAnswer(box, typed){
   if (!ladder || (busy && !typed)) return; busy = true; disableLadderButtons();
   let a; try { a = S.key ? await ladderAsk(SYS_ANSWER, ladder.q) : offlineAnswer(ladder.q); } catch(e){ a = offlineAnswer(ladder.q); }
   let res = null;
-  if (aiFailed(a)){ addChip('⚠️ The AI could not answer · <b>no score</b>'); ladder.finalized = true; }
+  if (aiFailed(a)){ addChip('⚠️ The AI could not answer · <b>no score</b>'); ladder.done = true; }
   else {
     delta(LADDER.answer, '🔓 Answer shown', { ladder:'answer' });
     if (offCheckable(ladder.q, ladder.catKey)) addOff(ladder.q, 'ai');
-    ladder.attempted = true;                      // the task is complete (by the AI)
+    const t = ladder.task;
+    if (!t.counted) recordTask(t, { attempt:0, reasoning:0, conclusion:0, critique:null });   // no attempt: 0 for this task
+    t.aiAnswered = true;
     res = finalizeLadder('answer');
-    if (res) setWhy(res.ev, res.sc.pts ? 'You worked on it, then the AI gave the answer.' : 'The AI gave the answer. No thinking of yours this time.', null);
+    showTask(t, t.pts ? 'You worked on it, then the AI gave the answer. Your earlier work still counts.' : 'The AI gave the answer. No thinking of yours this time.', 'answer shown');
   }
   history[mode].push({role:'user', content:'(asked for the answer)'}, {role:'assistant', content:a});
   const el = addMsg('ai', a, mode==='partner' ? 'partner' : '', res && res.streak >= 2 ? lineFor(ladder.catKey) : '');
@@ -1101,14 +1156,15 @@ async function tryAttempt(text, typing){
   if (!c || !c.is_attempt) return false;
   typing.remove();
   history[mode].push({role:'user', content:text});
-  // Participation evidence from this attempt, kept separate from correctness.
-  const ev = attemptEvidence(text, c);
+  // Participation evidence from this attempt, kept separate from correctness, merged into the task.
+  const t = ladder.task, ev = attemptEvidence(text, c), oldRatio = taskRatio(t);
   ladder.attempted = true;
-  ['attempt','reasoning','conclusion'].forEach(k => ladder.best[k] = Math.max(ladder.best[k], ev[k]));
-  ladder.acc = c.correct;
-  const evj = Object.assign({ category:'math', critique:null }, ev), sc = scoreOf(evj);
-  setWhy(evj, c.correct === false ? 'Your own attempt counts, even with a mistake.' : 'You did the thinking.', c.correct);
-  if (!ladder.bonus){ ladder.bonus = true; const b = Math.round((ladder.stage === 'asked' ? LADDER.solo : LADDER.afterHint) * sc.pts / sc.possible); if (b) delta(b, '✏️ Your own attempt · ' + sc.pts + '/' + sc.possible, { ladder:'attempt', points:sc.pts, possible:sc.possible, accuracy: c.correct === true ? 'correct' : c.correct === false ? 'incorrect' : 'not_assessed' }); }
+  t.acc = c.correct;                                   // accuracy = the latest evaluated attempt
+  recordTask(t, ev);
+  if (t.pts) delegStreak = 0;
+  showTask(t, c.correct === false ? 'Your own attempt counts, even with a mistake.' : 'You did the thinking.', ladder.stage === 'asked' ? 'your attempt' : 'after a hint');
+  const b = Math.round((ladder.stage === 'asked' ? LADDER.solo : LADDER.afterHint) * Math.max(0, taskRatio(t) - oldRatio));
+  if (b) delta(b, '✏️ Your own attempt · task ' + t.id + ' · ' + t.pts + '/' + t.possible, Object.assign({ ladder:'attempt', message:text }, taskLog(t)));
   if (c.correct === false){
     addChip('✏️ Answer: incorrect · try again');
     const msg = (c.feedback || 'Not quite.') + '\nTry again' + (ladder.stage==='asked' ? ', or take a hint.' : '.');
@@ -1542,7 +1598,7 @@ $('saveBtn').onclick = () => {
 };
 function resetSession(){
   mode = S.mode==='partner' ? 'partner' : 'machine';
-  hii = 100; tasks = 0; totalPts = 0; totalPossible = 0; delegStreak = 0; lastAIContent = false; intervened = false; celebrated = false; canFlip = false; offlineTurn = 0;
+  hii = 100; tasks = 0; totalPts = 0; totalPossible = 0; delegStreak = 0; taskSeq = 0; lastTask = null; lastAIContent = false; intervened = false; celebrated = false; canFlip = false; offlineTurn = 0;
   history = { machine:[], partner:[] }; items = []; ladder = null; introShown = false; firstLadderDone = false; offPool = []; lastQ = '';
   msgs.innerHTML=''; fillTop(); setWhy(null,'Ask something to start.'); $('wCat').textContent='Category: –'; updateHeader(); updateHII(); renderChips();
   addMsg('system', mode==='partner' ? 'Thinking Partner session. Think first, then ask.' : 'Ask the AI anything. Watch the sand.');
