@@ -59,6 +59,34 @@ canvas{display:block}
 .msg.user{align-self:flex-end;background:#2a2416;border:1px solid #4a3c1c;border-bottom-right-radius:4px}
 .msg.ai{align-self:flex-start;background:var(--panel2);border:1px solid var(--line);border-bottom-left-radius:4px}
 .msg.ai.partner{border-color:#5a4920}
+ #aioff{position:fixed;inset:0;background:rgba(3,3,6,.86);display:none;align-items:center;justify-content:center;z-index:55;padding:20px}
+#aioff.show{display:flex}
+#offCard{width:min(820px,100%);max-height:94vh;overflow:auto;text-align:center}
+.off-line{font-family:"Cormorant Garamond",serif;font-size:clamp(26px,3.6vw,44px);color:var(--text);line-height:1.25;opacity:0;transform:translateY(10px);transition:opacity 1.1s,transform 1.1s;margin:8px 0}
+.off-line.show{opacity:1;transform:none}
+.off-big{font-family:Inter,system-ui,sans-serif;font-weight:800;letter-spacing:.16em;color:var(--red);font-size:clamp(30px,5vw,62px);margin-top:30px;text-shadow:0 0 30px rgba(255,93,93,.35)}
+.off-sub{color:var(--gold2);font-style:italic}
+.off-sig{font-size:clamp(18px,2.2vw,24px);color:var(--gold2);font-style:italic}
+.off-btns{justify-content:center;margin-top:22px}
+.off-step{font-size:11px;letter-spacing:.25em;color:var(--muted);font-weight:700}
+.off-q{font-family:"Cormorant Garamond",serif;font-size:clamp(30px,4.4vw,52px);margin:18px 0 22px;color:var(--text)}
+#offAns{width:min(420px,100%);font-size:24px;text-align:center;background:var(--bg);border:1px solid var(--goldDim);color:var(--text);border-radius:12px;padding:12px}
+#offAns:focus{outline:none;border-color:var(--gold)}
+.off-fb{min-height:30px;margin-top:14px;font-size:18px;font-weight:700}
+.off-table{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:20px 0 8px;text-align:left}
+.off-col{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.off-col h4{margin:0 0 10px;font-size:12px;letter-spacing:.16em}
+.off-col.ai h4{color:var(--ai)} .off-col.me h4{color:var(--gold2)}
+.off-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+.off-row b{font-size:22px;color:var(--text);font-family:"Cormorant Garamond",serif}
+.off-nd{color:var(--muted);font-style:italic;padding:14px 0}
+.off-note{font-size:12px;color:var(--muted);line-height:1.5;max-width:640px;margin:8px auto}
+.off-quote{margin-top:22px;min-height:40px}
+.off-quote .off-line{font-size:clamp(22px,3vw,34px)}
+body.ai-off .glass-wrap{filter:grayscale(1) brightness(.3);transition:filter 1.6s}
+body.ai-off .why{opacity:.25;filter:grayscale(1);transition:opacity 1.6s}
+body.ai-off #messages{filter:blur(6px) grayscale(1);opacity:.35;transition:filter 1.6s,opacity 1.6s}
+@media (max-width:860px){ .off-table{grid-template-columns:1fr} }
 .msg .intro.cat-line{font-size:21px;color:var(--red);margin-top:-4px}
 .msg .intro{display:block;font-family:"Cormorant Garamond",serif;font-style:italic;font-size:19px;color:var(--gold2);margin:2px 0 8px;line-height:1.3}
 .msg .tag{display:block;font-size:10px;letter-spacing:.15em;font-weight:700;color:var(--muted);margin-bottom:4px}
@@ -138,8 +166,9 @@ body.glass-only .glass-panel{border-right:0}
   .why{display:none}
   .brand p{display:none}
   #offlinePill{display:none!important}
-  #memoBtn,#sensorBtn{font-size:0;padding:7px 9px}
+  #memoBtn,#sensorBtn,#aiOffBtn{font-size:0;padding:7px 9px}
   #memoBtn::before{content:'🧠';font-size:14px}
+  #aiOffBtn::before{content:'⏻';font-size:14px}
   #sensorBtn::before{content:'📱';font-size:14px}
   .hdr-right{gap:6px}
   .brand h1{font-size:16px}
@@ -159,7 +188,8 @@ body.glass-only .glass-panel{border-right:0}
     <span id="modePill" class="pill machine">ANSWER MACHINE</span>
     <span id="offlinePill" class="pill offline" style="display:none">OFFLINE BACKUP</span>
     <button class="icon-btn" id="sensorBtn" title="Let the tablet's tilt sensor flip the hourglass">📱 Flip sensor</button>
-    <button class="icon-btn" id="memoBtn" title="Memory test: do you remember what you wrote?">🧠 Memory test</button>
+    <button class="icon-btn" id="memoBtn" title="Memory test: what did you remember?">🧠 Memory test</button>
+    <button class="icon-btn" id="aiOffBtn" title="AI OFF test: what can you do on your own?">⏻ AI OFF test</button>
     <button class="icon-btn" id="glassBtn" title="Show only the hourglass (G)">⏳</button>
     <button class="icon-btn" id="settingsBtn" title="Settings">⚙︎</button>
   </div>
@@ -206,6 +236,8 @@ body.glass-only .glass-panel{border-right:0}
 
 <div class="toast" id="toast"></div>
 
+<div id="aioff"><div id="offCard"></div></div>
+
 <div class="modal memo" id="memo">
   <div class="card" id="memoCard"></div>
 </div>
@@ -244,6 +276,14 @@ body.glass-only .glass-panel{border-right:0}
       <input id="sThresh" type="number" min="5" max="90" step="5">
     </div>
     <div class="field">
+      <label>AI OFF test</label>
+      <select id="sOff">
+        <option value="demonstration">Live demonstration (3 questions)</option>
+        <option value="research">Research mode (10 questions, 5 per type of help)</option>
+      </select>
+      <small>Research results are saved and exported separately from demonstration results.</small>
+    </div>
+    <div class="field">
       <label>Participant ID (for the experiment log)</label>
       <input id="sPid" type="text" placeholder="e.g. P07">
     </div>
@@ -251,6 +291,8 @@ body.glass-only .glass-panel{border-right:0}
     <div class="row-btns">
       <button class="btn primary" id="saveBtn">Save</button>
       <button class="btn" id="exportBtn">Export log (CSV)</button>
+      <button class="btn" id="exportOffR">Export AI OFF research (CSV)</button>
+      <button class="btn" id="exportOffD">Export AI OFF demo (CSV)</button>
       <button class="btn" id="resetBtn">New session</button>
       <button class="btn" id="closeBtn">Close</button>
     </div>
@@ -262,7 +304,7 @@ body.glass-only .glass-panel{border-right:0}
 'use strict';
 
 /* ================= SETTINGS ================= */
-const DEFAULTS = { key:'', model:'claude-sonnet-5-5', judge:'claude-haiku-5-5', mode:'story', alpha:0.3, thresh:20, pid:'' };
+const DEFAULTS = { key:'', model:'claude-sonnet-5-5', judge:'claude-haiku-5-5', mode:'story', alpha:0.3, thresh:20, pid:'', offMode:'demonstration' };
 function loadSettings(){
   try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('hh_settings')||'{}')); }
   catch(e){ return Object.assign({}, DEFAULTS); }
@@ -717,6 +759,7 @@ async function send(){
 
   history[startMode].push({role:'user', content:text}, {role:'assistant', content:r});
   // Memory-test material: in Answer Machine mode the AI's text is the result; in Thinking Partner mode the human's own text is.
+  if (startMode==='machine' && offCheckable(text, j.category)) addOff(text, 'ai');
   if (startMode==='machine') items.push({ mode:'machine', topic:topicOf(text) || ('the ' + cat.label.replace(/^\S+\s/,'').toLowerCase() + ' task'), text:r, n:tasks });
   else if (pts >= 2) items.push({ mode:'partner', topic:topicOf(text) || ('the ' + cat.label.replace(/^\S+\s/,'').toLowerCase() + ' task'), text:quotedDraft(text), n:tasks });
   const aiEl = addMsg('ai', r, startMode==='partner' ? 'partner' : '', lineFor(j.category));
@@ -768,6 +811,7 @@ async function selfCheck(text, j){
   setWhy(j, 'You did the thinking. The AI only checked it.');
   const d = c.correct === true ? LADDER.solo : c.correct === false ? 0 : LADDER.afterHint;
   delta(d, c.correct === true ? '🧠 Solved it yourself' : c.correct === false ? '✏️ You tried' : '✏️ You tried first', { category:j.category, ladder:'self_check', points:pts });
+  if (c.correct !== null && offCheckable(text, j.category)) addOff(text, 'me');
   const msg = (c.correct === true ? '✅ ' : '') + (c.feedback || 'You tried it yourself first. That is what counts!');
   history[mode].push({role:'user', content:text}, {role:'assistant', content:msg});
   addMsg('ai', msg, mode==='partner' ? 'partner' : '');
@@ -776,7 +820,7 @@ async function selfCheck(text, j){
 }
 function checkCelebrate(){
   if (mode==='partner' && hii >= 80 && !celebrated){ celebrated = true; setTimeout(()=>toast('You are back in control. <b>The greatest achievement of my AI is the moment you no longer need it.</b>', 8000), 900);
-    setTimeout(offerMemoryTest, 3200); }
+    setTimeout(offerMemoryTest, 3200); setTimeout(offerAiOff, 3600); }
 }
 
 /* ================= HELP LADDER (Thinking Partner) =================
@@ -831,7 +875,7 @@ function vagueRequest(text, j){
 }
 function startLadder(q, j){
   const cat = CATS[j.category] || CATS.other;
-  ladder = { q, stage:'asked', cat }; firstLadderDone = true;
+  ladder = { q, stage:'asked', cat, catKey:j.category }; firstLadderDone = true;
   $('wCat').innerHTML = 'Category: ' + cat.label + ' <small>· help ladder</small>';
   setWhy(j, 'A question to solve: you try first.');
   tasks++;
@@ -898,7 +942,7 @@ async function ladderAnswer(box, typed){
   if (!ladder || (busy && !typed)) return; busy = true; disableLadderButtons();
   let a; try { a = S.key ? await ladderAsk(SYS_ANSWER, ladder.q) : offlineAnswer(ladder.q); } catch(e){ a = offlineAnswer(ladder.q); }
   if (aiFailed(a)) addChip('⚠️ The AI could not answer · <b>no score</b>');
-  else delta(LADDER.answer, '🔓 Answer shown', { ladder:'answer' });
+  else { delta(LADDER.answer, '🔓 Answer shown', { ladder:'answer' }); if (offCheckable(ladder.q, ladder.catKey)) addOff(ladder.q, 'ai'); }
   history[mode].push({role:'user', content:'(asked for the answer)'}, {role:'assistant', content:a});
   addMsg('ai', a, mode==='partner' ? 'partner' : '');
   ladder = null; busy = false; checkCelebrate();
@@ -926,6 +970,7 @@ async function tryAttempt(text, typing){
     return true;
   }
   const solo = ladder.stage === 'asked';
+  if (c.correct !== false && offCheckable(ladder.q, ladder.catKey)) addOff(ladder.q, 'me');
   const d = c.correct === null ? LADDER.afterHint : (solo ? LADDER.solo : LADDER.afterHint);
   delta(d, c.correct === null ? '✏️ You tried first' : (solo ? '🧠 Solved it yourself' : '🧠 Solved it after a hint'), { ladder: c.correct === null ? 'tried_unchecked' : (solo ? 'solved_alone' : 'solved_after_hint') });
   const msg = (c.correct === null ? '' : (solo ? "✅ Correct! Your brain did that, not me. 🧠\n" : "✅ Correct! The hint helped, but YOU solved it. 🧠\n")) + (c.feedback || '');
@@ -1051,7 +1096,7 @@ function showMemoQ(){
   const t = memo.tests[memo.i], label = t.topic || ('the text from task #' + t.n);
   const who = t.mode==='machine' ? 'the AI wrote for you' : 'you wrote yourself';
   $('memoCard').innerHTML =
-    '<div class="step">MEMORY TEST · ' + (memo.i+1) + ' / ' + memo.tests.length + '</div>' +
+    '<div class="step">MEMORY TEST · WHAT DID YOU REMEMBER? · ' + (memo.i+1) + ' / ' + memo.tests.length + '</div>' +
     '<div class="q">Remember <em>' + esc(label) + '</em> that ' + who + '?<br>Write every word or sentence you remember.</div>' +
     '<textarea id="memoA" placeholder="No looking back. Type what you remember…"></textarea>' +
     '<div class="row-btns"><button class="btn primary" id="memoNext">' + (memo.i+1 < memo.tests.length ? 'Next' : 'See my results') + '</button>' +
@@ -1075,7 +1120,7 @@ function showMemoResults(){
   else verdict = (ai!==null ? (ai < 40 ? 'You barely remember what the AI wrote for you.' : 'You remembered some of it.') : (me >= 40 ? 'Your own words stayed with you.' : 'Try writing a bit more yourself.'));
   const bar = (cls, name, v) => v===null ? '' : '<div class="bar"><div class="lab"><span>' + name + '</span><b>' + v + '%</b></div><div class="track"><div class="fill ' + cls + '" data-w="' + v + '"></div></div></div>';
   $('memoCard').innerHTML =
-    '<div class="step">MEMORY TEST · RESULTS</div>' +
+    '<div class="step">MEMORY TEST · WHAT DID YOU REMEMBER? · RESULTS</div>' +
     '<div class="bars">' + bar('ai','🤖 Text the AI wrote for you', ai) + bar('me','🧠 Text you wrote yourself', me) + '</div>' +
     '<div class="verdict">' + verdict + '</div>' +
     '<div class="math">Memory score = key words you remembered ÷ key words in the texts × 100</div>' +
@@ -1090,10 +1135,226 @@ function showMemoResults(){
 function closeMemo(){ $('memo').classList.remove('show'); $('messages').style.filter=''; memo = null; }
 $('memoBtn').onclick = startMemoryTest;
 
+/* ================= AI OFF TEST =================
+   "What can you do on your own once the AI is switched off?"
+   New questions that test the same skill as questions done earlier, prepared and checked BEFORE the AI goes off,
+   then answered with no AI at all and checked without AI. The HII does not move during this test. */
+let offPool = [];   // { q, how:'ai'|'me' }  questions with a right answer, and who did the thinking
+function addOff(q, how){ const k = norm(q); if (!k || offPool.some(p => norm(p.q) === k && p.how === how)) return; offPool.push({ q, how }); }
+function offCheckable(text, cat){ return !!(mathSkill(text) || (S.key && ['homework','learning','facts'].includes(cat))); }
+const offLog = { demonstration:[], research:[] };
+const rnd = (a,b) => a + Math.floor(Math.random()*(b-a+1));
+function norm(s){ return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9\u0600-\u06ff.\/-]+/g,' ').trim().replace(/^(the answer is|answer is|it is|its|it's|the|a|an|x\s*=?)\s+/,'').trim(); }
+function numOf(s){
+  s = String(s||'').replace(/,/g,'').replace(/[−–]/g,'-');
+  const f = s.match(/(-?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/); if (f && +f[2]) return +f[1] / +f[2];
+  const m = s.match(/-?\d+(?:\.\d+)?/); return m ? +m[0] : null;
+}
+function lev(a,b){ const d=[...Array(b.length+1).keys()]; for (let i=1;i<=a.length;i++){ let p=d[0]; d[0]=i; for (let j=1;j<=b.length;j++){ const t=d[j]; d[j]=Math.min(d[j]+1, d[j-1]+1, p+(a[i-1]===b[j-1]?0:1)); p=t; } } return d[b.length]; }
+// Deterministic check: equal numbers (4 = 4.0 = 8/2), or the same words allowing small spelling mistakes.
+function answersMatch(given, correct, accept){
+  if (!String(given||'').trim()) return false;
+  const gn = numOf(given);
+  for (const c of [correct].concat(accept||[])){
+    const cn = numOf(c);
+    if (cn !== null){ if (gn !== null && Math.abs(gn - cn) <= 1e-6 * Math.max(1, Math.abs(cn))) return true; if (!/[a-z\u0600-\u06ff]{2,}/i.test(norm(c))) continue; }
+    const a = norm(given), b = norm(c); if (!b) continue;
+    if (a === b || (b.length >= 3 && (' ' + a + ' ').includes(' ' + b + ' '))) return true;
+    if (lev(a, b) <= (b.length <= 4 ? 0 : b.length <= 8 ? 1 : 2)) return true;
+  }
+  return false;
+}
+function mathSkill(t){
+  const s = String(t||'').replace(/,/g,'');
+  const lin = s.match(/(-?\d*)\s*x\s*([+-])\s*(\d+(?:\.\d+)?)\s*=\s*(-?\d+(?:\.\d+)?)/i);
+  if (lin){ const a = lin[1]==='' ? 1 : lin[1]==='-' ? -1 : +lin[1]; return { kind:'linear', a, b:(lin[2]==='-'?-1:1) * +lin[3], c:+lin[4] }; }
+  const m = parseArith(s); if (m) return { kind:'arith', a:m.a, b:m.b, op:m.op, sym:m.sym, val:m.val };
+  return null;
+}
+const SKILL_NAME = { '*':'multiplication', '+':'addition', '-':'subtraction', '/':'division' };
+const levelOf = n => (n = Math.abs(n)) <= 10 ? 'easy' : n <= 100 ? 'medium' : 'hard';
+// Same question = same numbers, also in another order (7 × 8 and 8 × 7 are the same fact).
+function qKey(k){ if (!k) return ''; if (k.kind === 'linear') return 'lin:' + k.a + ',' + k.b + ',' + k.c; return k.op + ':' + ((k.op==='*' || k.op==='+') ? [k.a, k.b].sort((u,v)=>u-v).join(',') : k.a + ',' + k.b); }
+function offlineSimilar(q, avoid){
+  const k = mathSkill(q); if (!k) return null;
+  const used = new Set([qKey(k)].concat((avoid||[]).map(z => qKey(mathSkill(z)))));
+  for (let t=0; t<40; t++){
+    let out;
+    if (k.kind === 'linear'){
+      const a = Math.max(2, Math.abs(k.a) + rnd(-1,2)), x = rnd(2,12), b = Math.max(1, Math.abs(k.b) + rnd(-4,4)), plus = Math.random() < 0.5;
+      const c = plus ? a*x + b : a*x - b;
+      if (used.has(qKey({ kind:'linear', a, b:plus ? b : -b, c }))) continue;
+      out = { question:'Solve: ' + a + 'x ' + (plus?'+':'−') + ' ' + b + ' = ' + c + '. What is x?', answer:String(x), accept:[], skill:'linear equation (ax + b = c)', original_skill:'linear equation (ax + b = c)', difficulty:'medium' };
+    } else {
+      const span = v => Math.max(1, Math.round(Math.abs(v) * 0.25));
+      const near = v => Math.max(2, Math.round(Math.abs(v)) + rnd(-span(v), span(v)));
+      let a, b, val;
+      if (k.op === '/'){ b = near(k.b); val = near(k.val); a = b * val; }
+      else { a = near(k.a); b = near(k.b); if (k.op === '-' && b > a) [a,b] = [b,a]; val = k.op==='*' ? a*b : k.op==='+' ? a+b : a-b; }
+      if (used.has(qKey({ kind:'arith', op:k.op, a, b }))) continue;
+      out = { question:'What is ' + a + ' ' + k.sym + ' ' + b + '?', answer:String(val), accept:[], skill:SKILL_NAME[k.op], original_skill:SKILL_NAME[k.op], difficulty:levelOf(Math.max(a, b)) };
+    }
+    if (!(avoid||[]).some(z => norm(z) === norm(out.question))) return out;
+  }
+  return null;
+}
+const SYS_SIMILAR = `You write ONE new practice question for a child (about 12 years old) who must answer it alone, with no help.
+It is based on ORIGINAL, a question the child already did with an AI. Rules:
+- Test exactly the same underlying skill, at the same difficulty, with different numbers or details. Never repeat ORIGINAL or any question in AVOID.
+- It must have ONE short, definite answer (a number if possible). No multiple choice, no explanation in the question.
+- If ORIGINAL is not a maths or science question with one definite answer (e.g. a message, story, decision or opinion), return {"ok":false}.
+Return ONLY JSON: {"ok":true,"question":"...","answer":"...","accept":["other correct ways to write the answer"],"skill":"skill tested, a few words","original_skill":"skill of ORIGINAL, a few words","difficulty":"easy|medium|hard"}`;
+const SYS_SOLVE = `Solve the question. Reply with ONLY the final answer, as short as possible (just the number if it is a number). No words, no steps.`;
+// Make one question for a source and validate it before the AI is switched off.
+async function makeOffQuestion(src, avoid){
+  const det = offlineSimilar(src.q, avoid);
+  if (det) return det;                                 // maths we can generate and check exactly
+  if (!S.key) return null;
+  try {
+    const t = await claude(SYS_SIMILAR, [{ role:'user', content:'ORIGINAL: ' + src.q + '\nAVOID: ' + (avoid.length ? avoid.join(' | ') : '(none)') }], S.model, 400);
+    const g = JSON.parse(t.match(/\{[\s\S]*\}/)[0]);
+    if (!g.ok || !g.question || !g.answer) return null;
+    if (norm(g.question) === norm(src.q) || avoid.some(z => norm(z) === norm(g.question))) return null;
+    const k = mathSkill(g.question);
+    if (k){                                            // the answer can be computed: it must match
+      const exact = k.kind === 'linear' ? (k.c - k.b) / k.a : k.val;
+      if (!answersMatch(String(exact), g.answer, g.accept)) return null;
+    } else {                                           // otherwise a second, independent solve must agree
+      const s2 = await claude(SYS_SOLVE, [{ role:'user', content:g.question }], S.model, 60);
+      if (!answersMatch(s2, g.answer, g.accept) && !answersMatch(g.answer, s2, [])) return null;
+    }
+    return { question:g.question, answer:String(g.answer), accept:Array.isArray(g.accept) ? g.accept.map(String) : [], skill:g.skill||'', original_skill:g.original_skill||g.skill||'', difficulty:g.difficulty||'' };
+  } catch(e){ return null; }
+}
+async function prepareOff(modeName){
+  const ai = offPool.filter(p => p.how==='ai').reverse(), me = offPool.filter(p => p.how==='me').reverse();
+  let nAi, nMe;
+  if (modeName === 'research'){ nAi = ai.length ? (me.length ? 5 : 10) : 0; nMe = me.length ? (ai.length ? 5 : 10) : 0; }
+  else { nAi = ai.length ? (me.length ? 2 : 3) : 0; nMe = me.length ? 3 - nAi : 0; }
+  const plan = [];
+  for (let i=0; i<Math.max(nAi, nMe); i++){ if (i < nAi) plan.push({ how:'ai', list:ai, i }); if (i < nMe) plan.push({ how:'me', list:me, i }); }
+  const avoid = offPool.map(p => p.q), out = [];
+  for (const p of plan){
+    let made = null;
+    for (let t=0; t<p.list.length && !made; t++){
+      const src = p.list[(p.i + t) % p.list.length];
+      made = await makeOffQuestion(src, avoid);
+      if (made){ made.how = p.how; made.original = src.q; avoid.push(made.question); }
+    }
+    if (made) out.push(made);
+  }
+  return out;
+}
+let offT = null;
+const offWait = ms => new Promise(r => setTimeout(r, ms));
+async function startAiOff(){
+  if (offT || busy) return;
+  if (!offPool.length){ toast('<b>Not enough data.</b> Ask the AI a few maths questions first, then take the AI OFF test.', 6000); return; }
+  const modeName = S.offMode === 'research' ? 'research' : 'demonstration';
+  offT = { modeName, qs:null, i:0, res:[] };
+  busy = true; $('sendBtn').disabled = true;
+  const prep = prepareOff(modeName);                    // questions are prepared and validated while the AI is still on
+  $('offCard').innerHTML = '';
+  $('aioff').classList.add('show');
+  await offWait(200); document.body.classList.add('ai-off');
+  const card = $('offCard');
+  for (const t of ['I gave you answers.', 'I saved you time.', 'But did I help you learn?']){
+    const d = document.createElement('div'); d.className = 'off-line'; d.textContent = t; card.appendChild(d);
+    await offWait(60); d.classList.add('show'); await offWait(1500);
+  }
+  const qs = await prep;
+  const big = document.createElement('div'); big.className = 'off-line off-big'; big.textContent = 'AI IS NOW OFF.'; card.appendChild(big);
+  await offWait(60); big.classList.add('show'); await offWait(900);
+  const sub = document.createElement('div'); sub.className = 'off-line off-sub'; sub.textContent = "It's your turn to think."; card.appendChild(sub);
+  await offWait(60); sub.classList.add('show'); await offWait(900);
+  if (!qs.length){
+    card.insertAdjacentHTML('beforeend', '<p class="off-note">Not enough data: the questions so far have no single right answer to test. Try a few maths questions first.</p><div class="row-btns off-btns"><button class="btn primary" id="offClose">Turn the AI back on</button></div>');
+    $('offClose').onclick = closeAiOff; return;
+  }
+  offT.qs = qs;
+  card.insertAdjacentHTML('beforeend', '<div class="row-btns off-btns"><button class="btn primary" id="offGo">I\'m ready (' + qs.length + ' question' + (qs.length>1?'s':'') + ')</button></div>');
+  $('offGo').onclick = showOffQ;
+}
+function showOffQ(){
+  const q = offT.qs[offT.i];
+  $('offCard').innerHTML =
+    '<div class="off-step">AI OFF · ' + (offT.modeName==='research' ? 'RESEARCH MODE · ' : '') + 'QUESTION ' + (offT.i+1) + ' / ' + offT.qs.length + ' · NO AI, NO HINTS</div>' +
+    '<div class="off-q">' + esc(q.question) + '</div>' +
+    '<input id="offAns" autocomplete="off" placeholder="Your answer">' +
+    '<div class="row-btns off-btns"><button class="btn primary" id="offCheck">Check</button><button class="btn" id="offSkip">I can\'t do it</button></div>' +
+    '<div class="off-fb" id="offFb"></div>';
+  q.t0 = performance.now();
+  const inp = $('offAns'); setTimeout(() => inp.focus(), 50);
+  inp.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); submitOff(inp.value); } };
+  $('offCheck').onclick = () => submitOff(inp.value);
+  $('offSkip').onclick = () => submitOff('');
+}
+function submitOff(ans){
+  const q = offT.qs[offT.i]; if (q.done) return; q.done = true;
+  const secs = (performance.now() - q.t0) / 1000, ok = answersMatch(ans, q.answer, q.accept);
+  offT.res.push({ q, ans, ok, secs });
+  const ds = offT.modeName === 'research' ? 'research' : 'demonstration';
+  offLog[ds].push({ time:new Date().toISOString(), participant_id:S.pid||'', data_set:ds, test_mode:offT.modeName, session_mode:S.mode,
+    assistance_type: q.how==='ai' ? 'ai_gave_answer' : 'participated', original_question:q.original, original_skill:q.original_skill, new_question:q.question,
+    question_skill:q.skill, question_difficulty:q.difficulty, correct_answer:q.answer, child_answer:ans, independent_correct: ok ? 1 : 0, response_time_s:secs.toFixed(1) });
+  $('offFb').innerHTML = ok ? '<span style="color:var(--green)">✓ Correct</span>' : '<span style="color:var(--muted)">The answer was <b>' + esc(q.answer) + '</b></span>';
+  document.querySelectorAll('#offCard button').forEach(b => b.disabled = true);
+  setTimeout(() => { offT.i++; if (offT.i < offT.qs.length) showOffQ(); else showOffResults(); }, 1300);
+}
+async function showOffResults(){
+  const col = (how, title, cls) => {
+    const r = offT.res.filter(x => x.q.how === how);
+    if (!r.length) return '<div class="off-col ' + cls + '"><h4>' + title + '</h4><div class="off-nd">Not enough data.</div></div>';
+    const c = r.filter(x => x.ok).length, avg = r.reduce((a,x) => a + x.secs, 0) / r.length;
+    return '<div class="off-col ' + cls + '"><h4>' + title + '</h4>' +
+      '<div class="off-row"><span>Independent correct answers</span><b>' + c + ' / ' + r.length + '</b></div>' +
+      '<div class="off-row"><span>Success rate</span><b>' + Math.round(c / r.length * 100) + '%</b></div>' +
+      '<div class="off-row"><span>Average response time</span><b>' + avg.toFixed(1) + ' s</b></div></div>';
+  };
+  const research = offT.modeName === 'research';
+  $('offCard').innerHTML =
+    '<div class="off-step">AI OFF TEST · WHAT CAN YOU DO INDEPENDENTLY?' + (research ? ' · RESEARCH MODE' + (S.pid ? ' · ' + esc(S.pid) : '') : ' · LIVE DEMONSTRATION') + '</div>' +
+    '<div class="off-table">' + col('ai', 'AI GAVE ME THE ANSWER', 'ai') + col('me', 'I PARTICIPATED IN SOLVING', 'me') + '</div>' +
+    '<p class="off-note">Observation from this session only (' + offT.res.length + ' question' + (offT.res.length>1?'s':'') + '). It does not prove that taking part improves learning. ' +
+    'A controlled result needs separate groups of participants in Research mode (Settings → Experiment: Answer Machine only / Thinking Partner only).</p>' +
+    '<div class="off-quote" id="offQuote"></div>' +
+    '<div class="row-btns off-btns" id="offEnd" style="visibility:hidden"><button class="btn primary" id="offClose">Turn the AI back on</button></div>';
+  log.push({ time:new Date().toISOString(), participant:S.pid, mode:'ai_off_test', message:'AI OFF TEST (' + offT.modeName + '): ' + offT.res.filter(x=>x.ok).length + '/' + offT.res.length + ' correct' });
+  await offWait(2600);
+  const qd = $('offQuote');
+  for (const t of ['Most AI systems are evaluated by how well they perform.', 'I wanted to evaluate mine by how well humans perform after it is turned off.']){
+    const d = document.createElement('div'); d.className = 'off-line'; d.textContent = t; qd.appendChild(d); await offWait(60); d.classList.add('show'); await offWait(1700);
+  }
+  const sig = document.createElement('div'); sig.className = 'off-line off-sig'; sig.textContent = '— Ali, Grade 7'; qd.appendChild(sig); await offWait(60); sig.classList.add('show');
+  await offWait(800);
+  $('offEnd').style.visibility = 'visible'; $('offClose').onclick = closeAiOff;
+}
+function closeAiOff(){
+  $('aioff').classList.remove('show'); document.body.classList.remove('ai-off');
+  offT = null; busy = false; $('sendBtn').disabled = false;
+}
+function offerAiOff(){
+  if (!offPool.length) return;
+  const el = addMsg('system', '⏻ One more test. What can you do on your own, with the AI switched off?');
+  const b = document.createElement('button'); b.textContent = 'Take the AI OFF test'; b.onclick = startAiOff;
+  el.appendChild(document.createElement('br')); el.appendChild(b);
+}
+$('aiOffBtn').onclick = startAiOff;
+function toCsv(rows){
+  const cols = [...new Set(rows.flatMap(r => Object.keys(r)))];
+  return [cols.join(',')].concat(rows.map(r => cols.map(c => '"' + String(r[c] ?? '').replace(/"/g,'""') + '"').join(','))).join('\n');
+}
+function exportOff(ds){
+  const rows = offLog[ds];
+  if (!rows.length){ toast('No AI OFF ' + ds + ' data yet.'); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toCsv(rows)], { type:'text/csv' }));
+  a.download = 'human-hourglass-ai-off-' + ds + (S.pid ? '-' + S.pid : '') + '.csv'; a.click();
+}
+
 /* ================= SETTINGS / LOG ================= */
 function fillSettings(){
   $('sKey').value=S.key; $('sModel').value=S.model; $('sJudge').value=S.judge; $('sMode').value=S.mode;
-  $('sAlpha').value=S.alpha; $('sThresh').value=S.thresh; $('sPid').value=S.pid;
+  $('sAlpha').value=S.alpha; $('sThresh').value=S.thresh; $('sPid').value=S.pid; $('sOff').value=S.offMode||'demonstration';
   const classic = tasks ? (totalPts/(4*tasks)*100).toFixed(1) : '–';
   $('stats').innerHTML = 'Messages scored: <b>'+tasks+'</b> · Human points: <b>'+totalPts+'</b> / '+(tasks*4)+
     '<br>Classic HII (points ÷ possible × 100): <b>'+classic+'%</b><br>Live HII (moving): <b>'+hii.toFixed(1)+'%</b>';
@@ -1104,7 +1365,7 @@ $('saveBtn').onclick = () => {
   const oldMode = S.mode;
   S = { key:$('sKey').value.trim(), model:$('sModel').value.trim()||DEFAULTS.model, judge:$('sJudge').value.trim()||DEFAULTS.judge,
         mode:$('sMode').value, alpha:Math.min(1,Math.max(0.05,parseFloat($('sAlpha').value)||DEFAULTS.alpha)),
-        thresh:Math.min(90,Math.max(5,parseFloat($('sThresh').value)||DEFAULTS.thresh)), pid:$('sPid').value.trim() };
+        thresh:Math.min(90,Math.max(5,parseFloat($('sThresh').value)||DEFAULTS.thresh)), pid:$('sPid').value.trim(), offMode:$('sOff').value };
   saveSettings(); $('settings').classList.remove('show');
   if (oldMode !== S.mode) resetSession(); else { updateHeader(); updateHII(); }
   toast('Saved.', 2000);
@@ -1112,10 +1373,12 @@ $('saveBtn').onclick = () => {
 function resetSession(){
   mode = S.mode==='partner' ? 'partner' : 'machine';
   hii = 100; tasks = 0; totalPts = 0; intervened = false; celebrated = false; canFlip = false; offlineTurn = 0;
-  history = { machine:[], partner:[] }; items = []; ladder = null; introShown = false; firstLadderDone = false;
+  history = { machine:[], partner:[] }; items = []; ladder = null; introShown = false; firstLadderDone = false; offPool = [];
   msgs.innerHTML=''; fillTop(); setWhy(null,'Ask something to start.'); $('wCat').textContent='Category: –'; updateHeader(); updateHII(); renderChips();
   addMsg('system', mode==='partner' ? 'Thinking Partner session. Think first, then ask.' : 'Ask the AI anything. Watch the sand.');
 }
+$('exportOffR').onclick = () => exportOff('research');
+$('exportOffD').onclick = () => exportOff('demonstration');
 $('resetBtn').onclick = () => { if (confirm('Start a new session? The current log stays until you reload, so export it first if you need it.')){ resetSession(); $('settings').classList.remove('show'); } };
 $('exportBtn').onclick = () => {
   if (!log.length){ toast('Nothing logged yet.'); return; }
