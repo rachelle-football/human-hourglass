@@ -640,13 +640,13 @@ async function send(){
 
   const startMode = mode;
   // Thinking Partner: if a question is open on the help ladder, this message may be the child's own answer.
-  if (startMode==='partner' && ladder){
+  if (ladder){
     const done = await tryAttempt(text, typing);
     if (done){ busy = false; $('sendBtn').disabled = false; return; }
     closeLadder();
   }
   let j, r, usedOffline = !S.key;
-  if (S.key && startMode==='partner'){
+  if (S.key && (startMode==='partner' || !firstLadderDone)){
     try { j = await judge(text); } catch(e){ j = offlineJudge(text); usedOffline = true; console.warn(e); }
     const pts0 = j.own_idea+j.tried_first+j.critiqued+j.final_decision;
     if (!j.specific && pts0 < 2){ typing.remove(); vagueRequest(text, j); busy = false; $('sendBtn').disabled = false; return; }
@@ -663,8 +663,8 @@ async function send(){
     await new Promise(res => setTimeout(res, 700));
     j = offlineJudge(text);
     const p0 = j.own_idea+j.tried_first+j.critiqued+j.final_decision;
-    if (startMode==='partner' && !j.specific && p0 < 2){ typing.remove(); vagueRequest(text, j); busy = false; $('sendBtn').disabled = false; return; }
-    if (startMode==='partner' && ladderFits(j, text, p0)){ typing.remove(); startLadder(text, j); busy = false; $('sendBtn').disabled = false; return; }
+    if ((startMode==='partner' || !firstLadderDone) && !j.specific && p0 < 2){ typing.remove(); vagueRequest(text, j); busy = false; $('sendBtn').disabled = false; return; }
+    if ((startMode==='partner' || !firstLadderDone) && ladderFits(j, text, p0)){ typing.remove(); startLadder(text, j); busy = false; $('sendBtn').disabled = false; return; }
     r = offlineReply(text, (j.own_idea+j.tried_first+j.critiqued+j.final_decision)/4);
   }
   typing.remove();
@@ -716,6 +716,8 @@ const FIRST_Q = -1;
 const VAGUE = -1;
 const LADDER = { ask:0, hint:-3, answer:-8, solo:5, afterHint:2 };
 let ladder = null;   // { q, stage:'asked'|'hinted', cat }
+// The first question to solve in a session gets "hint or answer?" in every mode (also in the Answer Machine).
+let firstLadderDone = false;
 function parseArith(t){
   const s = ' ' + t.toLowerCase().replace(/×|\btimes\b|\bmultiplied by\b/g,'*').replace(/÷|\bdivided by\b/g,'/').replace(/\bplus\b/g,'+').replace(/\bminus\b/g,'-').replace(/(\d)\s*x\s*(\d)/g,'$1*$2') + ' ';
   const m = s.match(/(-?\d+(?:\.\d+)?)\s*([*\/+\-])\s*(-?\d+(?:\.\d+)?)/);
@@ -734,7 +736,7 @@ function delta(d, label, extra){
   updateHII(hii - b);
   const el = document.createElement('div'); el.className = 'score-chip' + (d > 0 ? ' up' : '');
   el.innerHTML = label + ' · <b>' + (d > 0 ? '+' : '') + d + '%</b>'; msgs.appendChild(el); msgs.scrollTop = msgs.scrollHeight;
-  log.push(Object.assign({ time:new Date().toISOString(), participant:S.pid, mode:'partner', message:label, ladder_change:d, hii_moving:hii.toFixed(1) }, extra||{}));
+  log.push(Object.assign({ time:new Date().toISOString(), participant:S.pid, mode:mode, message:label, ladder_change:d, hii_moving:hii.toFixed(1) }, extra||{}));
 }
 function ladderButtons(el){
   const box = document.createElement('div'); box.className = 'ladder-btns';
@@ -751,20 +753,20 @@ function vagueRequest(text, j){
   setWhy(j, 'You asked for help. What exactly do you need?');
   delta(VAGUE, '🙋 Asked for help', { category:j.category, ladder:'vague' });
   const msg = "Sure! 😊 What exactly do you want to ask? Send me the question.";
-  history.partner.push({role:'user', content:text}, {role:'assistant', content:msg});
-  addMsg('ai', msg, 'partner');
+  history[mode].push({role:'user', content:text}, {role:'assistant', content:msg});
+  addMsg('ai', msg, mode==='partner' ? 'partner' : '');
 }
 function startLadder(q, j){
   const cat = CATS[j.category] || CATS.other;
-  ladder = { q, stage:'asked', cat };
+  ladder = { q, stage:'asked', cat }; firstLadderDone = true;
   $('wCat').innerHTML = 'Category: ' + cat.label + ' <small>· help ladder</small>';
   setWhy(j, 'A question to solve: you try first.');
   tasks++;
   addChip(cat.label + ' · your question · <b>0%</b> (waiting for your choice)');
-  log.push({ time:new Date().toISOString(), participant:S.pid, mode:'partner', message:q, category:j.category, ladder:'ask', ladder_change:0, hii_moving:hii.toFixed(1) });
+  log.push({ time:new Date().toISOString(), participant:S.pid, mode:mode, message:q, category:j.category, ladder:'ask', ladder_change:0, hii_moving:hii.toFixed(1) });
   const msg = "Do you want a hint or the answer? 💡\n(Or try it yourself first and type your answer. Your brain can do this! 💪)";
-  history.partner.push({role:'user', content:q}, {role:'assistant', content:msg.replace(/\n/g,' ')});
-  ladderButtons(addMsg('ai', msg, 'partner'));
+  history[mode].push({role:'user', content:q}, {role:'assistant', content:msg.replace(/\n/g,' ')});
+  ladderButtons(addMsg('ai', msg, mode==='partner' ? 'partner' : ''));
 }
 const SYS_HINT = `A child asked a question in a learning app. Give ONE short hint (max 30 words) that moves them one step closer. NEVER state the final answer or the result. Kid-friendly. Reply in the child's language.`;
 const SYS_ANSWER = `A child asked a question in a learning app and wants the answer now. Give the correct answer first, then show in at most 3 short steps how to get it. Max 70 words. Kid-friendly. Reply in the child's language.`;
@@ -773,7 +775,7 @@ Decide:
 - is_attempt: true if MESSAGE is the child's own answer or attempt at QUESTION (even if wrong); false if it is a new question, a request, or unrelated.
 - correct: true if the attempt is right (or essentially right).
 - wants_answer: true if MESSAGE asks the app to just give, tell or show the answer, or simply chooses "the answer" (in any language, e.g. "the answer", "no I want the answer", "just tell me", "3tine l jawab").
-- wants_hint: true if MESSAGE asks for a hint or a clue, or simply chooses "hint".
+- wants_hint: true if MESSAGE asks for a hint or a clue, simply chooses "hint", or just says yes ("yes", "ok", "eh", "eh bade hint").
 - feedback: one short kid-friendly sentence. If correct, praise how they did it. If wrong, point to the mistake WITHOUT giving the answer.
 Return ONLY JSON: {"is_attempt":true,"correct":false,"wants_answer":false,"wants_hint":false,"feedback":"..."}`;
 function offlineHint(q){
@@ -792,9 +794,10 @@ function offlineAnswer(q){
 const WANTS_ANSWER_SHORT = /^\s*(no[,!.]?\s*)?(i\s+)?(want|need)?\s*(the\s+|el\s+|l\s+)?(answer|jawab|jaweb)\s*(please|plz|pls)?\s*[.!]*\s*$/i;
 const WANTS_ANSWER = /\b(want|need)\s+(the\s+)?(answer|result|solution)\b|\b(give|tell|show)\s+(me\s+)?(the\s+)?(answer|result|solution)\b|\bjust (tell|give|show)( me)?\b|\b(3tine|a3tine|e3tine|3atine|2elle|2olle|2ole|2ele)\s+(el\s+|l\s+)?(jawab|jaweb|answer|natije)\b|\banswer (please|plz|pls)\b/i;
 const WANTS_HINT = /\b(hint|hints|clue|tip)\b/i;
+const SAYS_YES = /^\s*(yes|yeah|yep|yup|ok|okay|sure|please|eh|ee|ehh|aywa|ah)\b[^0-9]*$/i;   // "yes" to "hint or answer?" = a hint
 function offlineCheck(q, t){
   if (WANTS_ANSWER.test(t) || WANTS_ANSWER_SHORT.test(t)) return { is_attempt:false, wants_answer:true };
-  if (WANTS_HINT.test(t)) return { is_attempt:false, wants_hint:true };
+  if (WANTS_HINT.test(t) || SAYS_YES.test(t)) return { is_attempt:false, wants_hint:true };
   const m = parseArith(q);
   if (m){
     const n = t.replace(/,/g,'').match(/-?\d+(?:\.\d+)?/g);
@@ -811,16 +814,16 @@ async function ladderHint(box, typed){
   let h; try { h = S.key ? await ladderAsk(SYS_HINT, ladder.q) : offlineHint(ladder.q); } catch(e){ h = offlineHint(ladder.q); }
   ladder.stage = 'hinted';
   delta(LADDER.hint, '💡 Hint', { ladder:'hint' });
-  history.partner.push({role:'user', content:'(asked for a hint)'}, {role:'assistant', content:h});
-  ladderButtons(addMsg('ai', '💡 ' + h + '\n\nNow try again and type your answer!', 'partner'));
+  history[mode].push({role:'user', content:'(asked for a hint)'}, {role:'assistant', content:h});
+  ladderButtons(addMsg('ai', '💡 ' + h + '\n\nNow try again and type your answer!', mode==='partner' ? 'partner' : ''));
   busy = false;
 }
 async function ladderAnswer(box, typed){
   if (!ladder || (busy && !typed)) return; busy = true; disableLadderButtons();
   let a; try { a = S.key ? await ladderAsk(SYS_ANSWER, ladder.q) : offlineAnswer(ladder.q); } catch(e){ a = offlineAnswer(ladder.q); }
   delta(LADDER.answer, '🔓 Answer shown', { ladder:'answer' });
-  history.partner.push({role:'user', content:'(asked for the answer)'}, {role:'assistant', content:a});
-  addMsg('ai', a, 'partner');
+  history[mode].push({role:'user', content:'(asked for the answer)'}, {role:'assistant', content:a});
+  addMsg('ai', a, mode==='partner' ? 'partner' : '');
   ladder = null; busy = false; checkCelebrate();
 }
 async function tryAttempt(text, typing){
@@ -829,7 +832,7 @@ async function tryAttempt(text, typing){
   catch(e){ c = offlineCheck(ladder.q, text); }
   // Typed instead of pressing the buttons: "give me the answer" (−7%) or "a hint please" (−3%).
   const typedAnswer = !!(c && c.wants_answer);
-  const typedHint = !typedAnswer && !!(c && c.wants_hint);
+  const typedHint = !typedAnswer && (!!(c && c.wants_hint) || (ladder.stage === 'asked' && SAYS_YES.test(text)));
   if (typedAnswer || typedHint){
     typing.remove();
     if (typedAnswer) await ladderAnswer(null, true); else await ladderHint(null, true);
@@ -837,20 +840,20 @@ async function tryAttempt(text, typing){
   }
   if (!c || !c.is_attempt) return false;
   typing.remove();
-  history.partner.push({role:'user', content:text});
+  history[mode].push({role:'user', content:text});
   if (c.correct === false){
     delta(0, '✏️ You tried', { ladder:'wrong_try' });
     const msg = (c.feedback || 'Not quite.') + '\nTry again' + (ladder.stage==='asked' ? ', or take a hint.' : '.');
-    history.partner.push({role:'assistant', content:msg});
-    ladderButtons(addMsg('ai', msg, 'partner'));
+    history[mode].push({role:'assistant', content:msg});
+    ladderButtons(addMsg('ai', msg, mode==='partner' ? 'partner' : ''));
     return true;
   }
   const solo = ladder.stage === 'asked';
   const d = c.correct === null ? LADDER.afterHint : (solo ? LADDER.solo : LADDER.afterHint);
   delta(d, c.correct === null ? '✏️ You tried first' : (solo ? '🧠 Solved it yourself' : '🧠 Solved it after a hint'), { ladder: c.correct === null ? 'tried_unchecked' : (solo ? 'solved_alone' : 'solved_after_hint') });
   const msg = (c.correct === null ? '' : (solo ? "✅ Correct! Your brain did that, not me. 🧠\n" : "✅ Correct! The hint helped, but YOU solved it. 🧠\n")) + (c.feedback || '');
-  history.partner.push({role:'assistant', content:msg});
-  addMsg('ai', msg, 'partner');
+  history[mode].push({role:'assistant', content:msg});
+  addMsg('ai', msg, mode==='partner' ? 'partner' : '');
   items.push({ mode:'partner', topic:'your answer to "' + ladder.q.slice(0,40) + (ladder.q.length>40?'…':'') + '"', text, n:tasks });
   closeLadder(); checkCelebrate();
   return true;
@@ -1030,7 +1033,7 @@ $('saveBtn').onclick = () => {
 function resetSession(){
   mode = S.mode==='partner' ? 'partner' : 'machine';
   hii = 100; tasks = 0; totalPts = 0; intervened = false; celebrated = false; canFlip = false; offlineTurn = 0;
-  history = { machine:[], partner:[] }; items = []; ladder = null; introShown = false;
+  history = { machine:[], partner:[] }; items = []; ladder = null; introShown = false; firstLadderDone = false;
   msgs.innerHTML=''; fillTop(); setWhy(null,'Ask something to start.'); $('wCat').textContent='Category: –'; updateHeader(); updateHII(); renderChips();
   addMsg('system', mode==='partner' ? 'Thinking Partner session. Think first, then ask.' : 'Ask the AI anything. Watch the sand.');
 }
