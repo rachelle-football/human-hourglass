@@ -260,6 +260,8 @@ function loadSettings(){
 }
 function saveSettings(){ try { localStorage.setItem('hh_settings', JSON.stringify(S)); } catch(e){} }
 let S = loadSettings();
+// Same website (rachelle-football.github.io): reuse the Claude API key already saved by the Evergreen app on this browser.
+if (!S.key){ try { const k = (JSON.parse(localStorage.getItem('eca-key')||'{}').key||'').trim(); if (k) S.key = k; } catch(e){} }
 
 /* ================= STATE ================= */
 let mode = S.mode === 'partner' ? 'partner' : 'machine';
