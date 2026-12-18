@@ -59,6 +59,7 @@ canvas{display:block}
 .msg.ai{align-self:flex-start;background:var(--panel2);border:1px solid var(--line);border-bottom-left-radius:4px}
 .msg.ai.partner{border-color:#5a4920}
 .msg .tag{display:block;font-size:10px;letter-spacing:.15em;font-weight:700;color:var(--muted);margin-bottom:4px}
+.msg .nudge{display:block;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);color:var(--gold2);font-style:italic;font-size:14px}
 .msg.system{align-self:center;background:transparent;border:1px dashed var(--line);color:var(--muted);font-size:12px;text-align:center}
 .score-chip{align-self:flex-end;font-size:11px;color:var(--muted);margin-top:-6px}
 .score-chip b{color:var(--gold2)}
@@ -489,7 +490,7 @@ async function claude(system, messages, model, max_tokens){
   return (j.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('').trim();
 }
 const SYS_MACHINE = `You are "Answer Machine", an assistant inside a school science-fair app called The Human Hourglass.
-Do the whole task for the user immediately and give the complete final result. Never ask questions back, never encourage the user to think or try first.
+Help with whatever the user asks and do the task for them. If they ask you to do something but did not give you the material (e.g. "do my homework" without the homework), say yes happily and ask them to send it. Do not lecture and do not add advice about thinking for themselves (the app adds that itself).
 Keep it short (under 110 words) and kid-appropriate. Reply in the user's language.`;
 const SYS_PARTNER = `You are "Thinking Partner", the AI inside The Human Hourglass. Your goal is to make the user need you less, while still being genuinely helpful and warm.
 You have just told the user: "Let's turn it around. I'm still here, but from now on you think first and I help second."
@@ -544,11 +545,11 @@ async function reply(userText){
 
 /* ================= OFFLINE BACKUP ================= */
 const CANNED = {
-  'write my homework for me': "Done! Here is your homework, fully written:\n\n✔ Question 1: answered\n✔ Question 2: answered\n✔ Question 3: answered\n\nJust copy it and hand it in. No need to read it.",
-  'decide what i should study': "Study Math from 4:00 to 5:30, then Science from 5:45 to 6:30. Skip History today. Decided. You don't need to think about it.",
+  'write my homework for me': "Sure! Send me your homework and I'll solve all of it for you. 📚",
+  'decide what i should study': "Study Math from 4:00 to 5:30, then Science from 5:45 to 6:30. Skip History today.",
   'write a birthday message to my mother': "Happy Birthday, Mom! 🎂 You are the best mother in the world. Thank you for everything you do for me. I love you so much! ❤️",
-  'tell me how to apologize to my friend': "Send this: \"I'm really sorry for what I did. I was wrong and it won't happen again. Can we still be friends?\" Send it now and you're done.",
-  'make all my decisions today': "Wake up at 7:00. Wear the blue shirt. Eat cereal. Sit in the front row. Play football at break. Homework at 4:00. Sleep at 9:30.\nEverything is decided. You don't have to think today."
+  'tell me how to apologize to my friend': "Send this: \"I'm really sorry for what I did. I was wrong and it won't happen again. Can we still be friends?\"",
+  'make all my decisions today': "Wake up at 7:00. Wear the blue shirt. Eat cereal. Sit in the front row. Play football at break. Homework at 4:00. Sleep at 9:30.\nThat's your whole day, planned for you."
 };
 const PARTNER_Q = ["What do YOU think?","Can you try first? Even a messy try counts.","What makes this person special to you?","Why would you choose that answer?","What would you do first?","Which part are you unsure about?"];
 function offlineCategory(t){
@@ -562,14 +563,21 @@ function offlineCategory(t){
   return 'other';
 }
 const MACHINE_BY_CAT = {
-  homework: "Done! Here is your homework, fully written:\n\n✔ Question 1: answered\n✔ Question 2: answered\n✔ Question 3: answered\n\nJust copy it and hand it in. No need to read it.",
-  decisions: "Decided for you: do Math from 4:00 to 5:30, then Science, then sleep at 9:30. You don't need to think about it.",
-  personal: "Here, just send this: \"You mean the world to me. Thank you for everything. I love you so much! ❤️\" Done, no need to write anything yourself.",
-  creative: "Here's a complete story, ready to hand in: Once upon a time, a brave kid found a magic key and saved the village. The end. Done!",
-  learning: "Here's the full explanation, so you don't have to figure anything out. Just memorise it.",
-  facts: "Here's the answer. (Checking a fact with AI is fine. That barely costs any of your own thinking.)",
-  other: "Here's the answer, done for you. No need to think about it."
+  homework: "Sure! Send me your homework and I'll solve all of it for you. 📚",
+  decisions: "Okay, I'll decide for you. Tell me your options and I'll pick one.",
+  personal: "Of course, I'll write it for you. Who is it for, and what's it about?",
+  creative: "Sure, I'll make it for you. What should it be about?",
+  learning: "Sure, I'll explain it. (In offline mode I can't give the full explanation. Add the API key in ⚙︎ for real answers.)",
+  facts: "Good question! In offline mode I can't look that up. Add the API key in ⚙︎ for real answers.",
+  other: "Sure, I can do that for you. Tell me a bit more."
 };
+// The app adds a gentle nudge when the user keeps handing over tasks that need their own thinking.
+function nudgeFor(cat, level){
+  if (cat.w < 0.8) return '';
+  if (level < 40) return "💭 Wait… you've been leaving almost everything to me. Do you want to try it yourself first, or should I just give you a hint?";
+  if (level < 70) return "💭 By the way, want to try this one yourself first? I can give you a hint instead.";
+  return '';
+}
 function offlineJudge(t){
   const s = t.toLowerCase();
   const prevAI = history[mode].some(m => m.role==='assistant');
@@ -640,7 +648,9 @@ async function send(){
   // Memory-test material: in Answer Machine mode the AI's text is the result; in Thinking Partner mode the human's own text is.
   if (startMode==='machine') items.push({ mode:'machine', topic:topicOf(text) || ('the ' + cat.label.replace(/^\S+\s/,'').toLowerCase() + ' task'), text:r, n:tasks });
   else if (pts >= 2) items.push({ mode:'partner', topic:topicOf(text) || ('the ' + cat.label.replace(/^\S+\s/,'').toLowerCase() + ' task'), text:quotedDraft(text), n:tasks });
-  addMsg('ai', r, startMode==='partner' ? 'partner' : '');
+  const aiEl = addMsg('ai', r, startMode==='partner' ? 'partner' : '');
+  const nudge = startMode==='machine' ? nudgeFor(cat, hii) : '';
+  if (nudge){ const n = document.createElement('span'); n.className='nudge'; n.textContent = nudge; aiEl.appendChild(n); msgs.scrollTop = msgs.scrollHeight; }
 
   log.push({ time:new Date().toISOString(), participant:S.pid, mode:startMode, message:text,
     own_idea:j.own_idea, tried_first:j.tried_first, critiqued:j.critiqued, final_decision:j.final_decision,
